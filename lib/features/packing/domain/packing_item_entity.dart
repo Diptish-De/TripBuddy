@@ -2,7 +2,7 @@ class PackingItemEntity {
   final String id;
   final String tripId;
   final String itemName;
-  final String category; // 'clothing' | 'toiletries' | 'electronics' | 'documents' | 'medicine' | 'other'
+  final String category; // see PackingCategories
   final String? assignedTo;
   final String? assignedToName;
   final bool isPacked;
@@ -26,6 +26,7 @@ class PackingItemEntity {
     String? category,
     String? assignedTo,
     String? assignedToName,
+    bool clearAssignee = false,
     bool? isPacked,
   }) {
     return PackingItemEntity(
@@ -33,27 +34,68 @@ class PackingItemEntity {
       tripId: tripId,
       itemName: itemName ?? this.itemName,
       category: category ?? this.category,
-      assignedTo: assignedTo ?? this.assignedTo,
-      assignedToName: assignedToName ?? this.assignedToName,
+      assignedTo: clearAssignee ? null : (assignedTo ?? this.assignedTo),
+      assignedToName: clearAssignee ? null : (assignedToName ?? this.assignedToName),
       isPacked: isPacked ?? this.isPacked,
       addedBy: addedBy,
       createdAt: createdAt,
     );
   }
-
-  static IconCategory get packingCategories => const IconCategory._();
 }
 
-class IconCategory {
-  const IconCategory._();
+class PackingCategories {
+  PackingCategories._();
 
-  static const Map<String, String> labels = {
-    'clothing': '👕 Clothing',
-    'toiletries': '🧴 Toiletries',
-    'electronics': '📱 Electronics',
-    'documents': '📄 Documents',
-    'medicine': '💊 Medicine',
-    'food': '🍫 Snacks',
-    'other': '📦 Other',
+  static const List<String> all = [
+    'clothing',
+    'toiletries',
+    'electronics',
+    'documents',
+    'medicine',
+    'food',
+    'gear',
+    'other',
+  ];
+
+  static const Map<String, String> emoji = {
+    'clothing': '👕',
+    'toiletries': '🧴',
+    'electronics': '🔌',
+    'documents': '🪪',
+    'medicine': '💊',
+    'food': '🍫',
+    'gear': '🎒',
+    'other': '📦',
+  };
+
+  static const Map<String, String> label = {
+    'clothing': 'Clothing',
+    'toiletries': 'Toiletries',
+    'electronics': 'Electronics',
+    'documents': 'Documents',
+    'medicine': 'Medicine',
+    'food': 'Snacks',
+    'gear': 'Gear',
+    'other': 'Other',
+  };
+
+  /// Quick-add suggestions shown in the add-item sheet.
+  static const Map<String, String> suggestions = {
+    'Phone charger': 'electronics',
+    'Power bank': 'electronics',
+    'Earphones': 'electronics',
+    'ID card / Aadhaar': 'documents',
+    'Tickets': 'documents',
+    'Cash & cards': 'documents',
+    'Toothbrush': 'toiletries',
+    'Sunscreen': 'toiletries',
+    'Towel': 'toiletries',
+    'Medicines': 'medicine',
+    'First aid kit': 'medicine',
+    'Jacket': 'clothing',
+    'Extra socks': 'clothing',
+    'Sunglasses': 'gear',
+    'Water bottle': 'gear',
+    'Snacks': 'food',
   };
 }

@@ -1,331 +1,396 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../core/data/mock_data.dart';
+import 'package:uuid/uuid.dart';
+import '../../../../core/data/demo_store.dart';
 import '../../../../core/supabase/supabase_config.dart';
+import '../../../../core/utils/errors.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../domain/trip_entity.dart';
 import '../../../auth/domain/user_entity.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 
-class TripsNotifier extends StateNotifier<List<TripEntity>> {
-  final Ref _ref;
+const _uuid = Uuid();
 
-  TripsNotifier(this._ref) : super([]) {
-    loadTrips();
-  }
-
-  SupabaseClient? get _client => SupabaseConfig.client;
-
-  Future<void> loadTrips() async {
-    try {
-      final authState = _ref.read(authProvider);
-      final isDemo = authState.isDemo;
-      final currentUserId = _client?.auth.currentUser?.id ?? authState.user?.id;
-
-      if (currentUserId == null) {
-        state = [];
-        return;
-      }
-
-      if (!isDemo && _client != null && _client!.auth.currentUser != null) {
-        try {
-          final list = await _client!
-              .from('trip_members')
-              .select('trip_id')
-              .eq('user_id', currentUserId);
-
-          final tripIds = (list as List).map((item) => item['trip_id'] as String).toList();
-
-          if (tripIds.isEmpty) {
-            state = [];
-            return;
-          }
-
-          final tripsResponse = await _client!
-              .from('trips')
-              .select('*, members:trip_members(*, user:profiles(*))')
-              .inFilter('id', tripIds);
-
-          final trips = (tripsResponse as List).map((map) {
-            return TripEntity(
-              id: map['id'],
-              name: map['name'],
-              description: map['description'],
-              destination: map['destination'],
-              coverImageUrl: map['cover_image_url'],
-              startDate: DateTime.parse(map['start_date']),
-              endDate: DateTime.parse(map['end_date']),
-              inviteCode: map['invite_code'],
-              createdBy: map['created_by'],
-              createdAt: DateTime.parse(map['created_at']),
-              members: (map['members'] as List? ?? []).map((m) {
-                final u = m['user'];
-                return TripMemberEntity(
-                  id: m['id'],
-                  tripId: m['trip_id'],
-                  userId: m['user_id'],
-                  role: m['role'] ?? 'member',
-                  joinedAt: DateTime.parse(m['joined_at'] ?? DateTime.now().toIso8601String()),
-                  user: u != null
-                      ? UserEntity(
-                          id: u['id'],
-                          displayName: u['display_name'] ?? u['name'] ?? '',
-                          email: u['email'] ?? '',
-                          avatarUrl: u['avatar_url'],
-                          createdAt: DateTime.parse(u['created_at'] ?? DateTime.now().toIso8601String()),
-                        )
-                      : null,
-                );
-              }).toList(),
-            );
-          }).toList();
-
-          // Populate user names cache for references in other screens
-          for (final trip in trips) {
-            for (final member in trip.members) {
-              if (member.user != null) {
-                MockData.userNames[member.userId] = member.user!.displayName;
-              }
-            }
-          }
-
-          state = trips;
-        } catch (e) {
-          debugPrint('[TripsNotifier] Error loading trips from Supabase: $e. Falling back to local MockData.');
-          _loadMockTrips(currentUserId);
-        }
-      } else {
-        _loadMockTrips(currentUserId);
-      }
-    } catch (e) {
-      debugPrint('[TripsNotifier] Error loading trips: $e');
+class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
+  TripsNotifier(this._ref, {required this.userId, required this.isDemo})
+      : super(const AsyncLoading()) {
+    refresh();
+    if (_isCloud) {
+      _ensureProfile();
+      _subscribe();
     }
   }
 
-  void _loadMockTrips(String currentUserId) {
-    // Filter trips that have currentUserId as member or creator
-    final userTrips = MockData.trips.where((t) {
-      final isMember = t.members.any((m) => m.userId == currentUserId);
-      return isMember || t.createdBy == currentUserId;
-    }).toList();
-    state = userTrips;
+  final Ref _ref;
+  final String? userId;
+  final bool isDemo;
+
+  RealtimeChannel? _channel;
+  Timer? _debounce;
+  int _loadToken = 0;
+
+  SupabaseClient get _db => SupabaseConfig.client!;
+
+  bool get _isCloud =>
+      !isDemo && userId != null && SupabaseConfig.client?.auth.currentUser != null;
+
+  List<TripEntity> get trips => state.valueOrNull ?? const [];
+
+  static List<TripEntity> _sorted(List<TripEntity> trips) =>
+      [...trips]..sort((a, b) => a.startDate.compareTo(b.startDate));
+
+  Future<void> refresh({bool throwOnError = false}) async {
+    if (userId == null) {
+      state = const AsyncData([]);
+      return;
+    }
+    if (!_isCloud) {
+      state = AsyncData(_sorted(DemoStore.tripsForCurrentUser()));
+      return;
+    }
+
+    final token = ++_loadToken;
+    try {
+      // RLS already limits this to trips the user created or belongs to.
+      final rows = await _db.from('trips').select('*, members:trip_members(*)');
+
+      final memberIds = <String>{
+        for (final r in rows)
+          for (final m in (r['members'] as List? ?? const [])) m['user_id'] as String,
+      };
+      final profiles = memberIds.isEmpty
+          ? const <Map<String, dynamic>>[]
+          : await _db
+              .from('profiles')
+              .select('id, display_name, email, avatar_url, created_at')
+              .inFilter('id', memberIds.toList());
+      final profileById = {for (final p in profiles) p['id'] as String: p};
+
+      final result = rows.map((r) => _tripFromRow(r, profileById)).toList();
+      if (!mounted || token != _loadToken) return;
+      state = AsyncData(_sorted(result));
+    } catch (e, st) {
+      debugPrint('[TripsNotifier] load failed: $e');
+      if (mounted && token == _loadToken) {
+        state = state.hasValue
+            ? AsyncValue<List<TripEntity>>.error(e, st).copyWithPrevious(state)
+            : AsyncError<List<TripEntity>>(e, st);
+      }
+      if (throwOnError) rethrow;
+    }
   }
 
-  Future<void> addTrip({
+  TripEntity _tripFromRow(Map<String, dynamic> map, Map<String, Map<String, dynamic>> profiles) {
+    final tripId = map['id'] as String;
+    final members = (map['members'] as List? ?? const []).map((m) {
+      final uid = m['user_id'] as String;
+      final p = profiles[uid];
+      return TripMemberEntity(
+        id: m['id'] as String,
+        tripId: tripId,
+        userId: uid,
+        role: (m['role'] as String?) ?? 'member',
+        joinedAt: DateTime.tryParse(m['joined_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+        user: UserEntity(
+          id: uid,
+          displayName: (p?['display_name'] as String?)?.trim().isNotEmpty == true
+              ? p!['display_name'] as String
+              : 'Traveler',
+          email: (p?['email'] as String?) ?? '',
+          avatarUrl: p?['avatar_url'] as String?,
+          createdAt: DateTime.tryParse(p?['created_at'] as String? ?? '') ?? DateTime.now(),
+        ),
+      );
+    }).toList()
+      ..sort((a, b) => a.joinedAt.compareTo(b.joinedAt));
+
+    return TripEntity(
+      id: tripId,
+      name: map['name'] as String? ?? 'Trip',
+      description: map['description'] as String?,
+      destination: map['destination'] as String? ?? '',
+      coverImageUrl: map['cover_image_url'] as String?,
+      startDate: DateTime.parse(map['start_date'] as String),
+      endDate: DateTime.parse(map['end_date'] as String),
+      inviteCode: map['invite_code'] as String? ?? '',
+      createdBy: map['created_by'] as String? ?? '',
+      createdAt: DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+      members: members,
+    );
+  }
+
+  /// Older accounts may predate the profile trigger; make sure a row exists.
+  Future<void> _ensureProfile() async {
+    try {
+      final user = _ref.read(authProvider).user;
+      if (user == null) return;
+      await _db.from('profiles').upsert(
+        {'id': user.id, 'display_name': user.displayName, 'email': user.email},
+        onConflict: 'id',
+        ignoreDuplicates: true,
+      );
+    } catch (e) {
+      debugPrint('[TripsNotifier] ensureProfile: $e');
+    }
+  }
+
+  void _subscribe() {
+    try {
+      final channel = _db.channel('trips:$userId:${DateTime.now().microsecondsSinceEpoch}');
+      channel
+        ..onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'trip_members',
+          callback: (_) => _scheduleRefresh(),
+        )
+        ..onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'trips',
+          callback: (_) => _scheduleRefresh(),
+        )
+        ..onPostgresChanges(
+          event: PostgresChangeEvent.delete,
+          schema: 'public',
+          table: 'trip_members',
+          callback: (p) {
+            final id = p.oldRecord['id']?.toString();
+            if (id == null || trips.any((t) => t.members.any((m) => m.id == id))) _scheduleRefresh();
+          },
+        )
+        ..onPostgresChanges(
+          event: PostgresChangeEvent.delete,
+          schema: 'public',
+          table: 'trips',
+          callback: (p) {
+            final id = p.oldRecord['id']?.toString();
+            if (id == null || trips.any((t) => t.id == id)) _scheduleRefresh();
+          },
+        )
+        ..subscribe();
+      _channel = channel;
+    } catch (e) {
+      debugPrint('[TripsNotifier] realtime subscribe failed: $e');
+    }
+  }
+
+  void _scheduleRefresh() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) refresh();
+    });
+  }
+
+  TripEntity? _byId(String id) => trips.where((t) => t.id == id).firstOrNull;
+
+  // ───────────────────────── Mutations (throw on failure) ─────────────────────────
+
+  Future<TripEntity?> createTrip({
     required String name,
     required String destination,
     String? description,
     required DateTime startDate,
     required DateTime endDate,
   }) async {
-    try {
-      final authState = _ref.read(authProvider);
-      final isDemo = authState.isDemo;
-      final currentUserId = _client?.auth.currentUser?.id ?? authState.user?.id;
-      if (currentUserId == null) return;
+    final uid = userId;
+    if (uid == null) throw const AppException('Please sign in first.');
 
-      if (!isDemo && _client != null && _client!.auth.currentUser != null) {
+    if (_isCloud) {
+      Map<String, dynamic>? created;
+      for (var attempt = 0; attempt < 3 && created == null; attempt++) {
         try {
-          final code = generateInviteCode();
-
-          // Insert trip
-          final tripRes = await _client!.from('trips').insert({
-            'name': name,
-            'destination': destination,
-            'description': description,
-            'start_date': startDate.toIso8601String().split('T')[0],
-            'end_date': endDate.toIso8601String().split('T')[0],
-            'invite_code': code,
-            'created_by': currentUserId,
-          }).select().single();
-
-          final tripId = tripRes['id'] as String;
-
-          // Insert creator as admin
-          await _client!.from('trip_members').insert({
-            'trip_id': tripId,
-            'user_id': currentUserId,
-            'role': 'admin',
+          final res = await _db.rpc('create_trip_atomic', params: {
+            'p_name': name,
+            'p_destination': destination,
+            'p_description': description,
+            'p_start_date': AppFormatters.dbDate(startDate),
+            'p_end_date': AppFormatters.dbDate(endDate),
+            'p_invite_code': generateInviteCode(),
           });
-
-          await loadTrips();
-        } catch (e) {
-          debugPrint('[TripsNotifier] Error adding trip to Supabase: $e. Saving to local MockData.');
-          _addMockTrip(currentUserId, name, destination, description, startDate, endDate);
+          created = Map<String, dynamic>.from(res as Map);
+        } on PostgrestException catch (e) {
+          // Invite code collision: try again with a new code.
+          if (e.code == '23505' && attempt < 2) continue;
+          rethrow;
         }
-      } else {
-        _addMockTrip(currentUserId, name, destination, description, startDate, endDate);
       }
-    } catch (e) {
-      debugPrint('[TripsNotifier] Error adding trip: $e');
+      await refresh(throwOnError: true);
+      return _byId(created!['id'] as String);
     }
-  }
 
-  void _addMockTrip(
-    String currentUserId,
-    String name,
-    String destination,
-    String? description,
-    DateTime startDate,
-    DateTime endDate,
-  ) {
-    final code = generateInviteCode();
-    final tripId = 'trip-mock-${DateTime.now().millisecondsSinceEpoch}';
-    final userEntity = _ref.read(authProvider).user ?? MockData.currentUser;
-
-    final newTrip = TripEntity(
+    final tripId = 'trip-${_uuid.v4()}';
+    final trip = TripEntity(
       id: tripId,
       name: name,
-      description: description ?? '',
+      description: description,
       destination: destination,
-      coverImageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800',
       startDate: startDate,
       endDate: endDate,
-      inviteCode: code,
-      createdBy: currentUserId,
+      inviteCode: generateInviteCode(),
+      createdBy: uid,
       createdAt: DateTime.now(),
       members: [
         TripMemberEntity(
-          id: 'member-mock-${DateTime.now().millisecondsSinceEpoch}',
+          id: _uuid.v4(),
           tripId: tripId,
-          userId: currentUserId,
+          userId: uid,
           role: 'admin',
           joinedAt: DateTime.now(),
-          user: userEntity,
+          user: DemoStore.userEntity(uid),
         ),
       ],
     );
-
-    MockData.trips.insert(0, newTrip);
-    loadTrips();
+    DemoStore.trips.add(trip);
+    await refresh();
+    return _byId(tripId);
   }
 
   Future<TripEntity?> joinTrip(String code) async {
     final cleanCode = code.trim().toUpperCase();
-    final authState = _ref.read(authProvider);
-    final isDemo = authState.isDemo;
-    final currentUserId = _client?.auth.currentUser?.id ?? authState.user?.id;
+    final uid = userId;
+    if (uid == null) throw const AppException('Please sign in first.');
 
-    if (currentUserId == null) throw Exception('Not authenticated. Please sign in to join a trip.');
-
-    if (!isDemo && _client != null && _client!.auth.currentUser != null) {
-      try {
-        final tripRes = await _client!
-            .from('trips')
-            .select()
-            .eq('invite_code', cleanCode)
-            .maybeSingle();
-
-        if (tripRes == null) {
-          throw Exception('Trip not found with invite code: $cleanCode');
-        }
-
-        final tripId = tripRes['id'] as String;
-
-        final existingMember = await _client!
-            .from('trip_members')
-            .select()
-            .eq('trip_id', tripId)
-            .eq('user_id', currentUserId)
-            .maybeSingle();
-
-        if (existingMember == null) {
-          await _client!.from('trip_members').insert({
-            'trip_id': tripId,
-            'user_id': currentUserId,
-            'role': 'member',
-          });
-        }
-
-        await loadTrips();
-
-        try {
-          return state.firstWhere((t) => t.id == tripId);
-        } catch (_) {
-          return null;
-        }
-      } catch (e) {
-        debugPrint('[TripsNotifier] Error joining trip on Supabase: $e');
-        return _joinMockTrip(currentUserId, cleanCode);
-      }
-    } else {
-      return _joinMockTrip(currentUserId, cleanCode);
+    if (_isCloud) {
+      final res = await _db.rpc('join_trip_by_code', params: {'p_invite_code': cleanCode});
+      final tripId = (res as Map)['id'] as String;
+      await refresh(throwOnError: true);
+      return _byId(tripId);
     }
+
+    DemoStore.ensureSeeded();
+    final index = DemoStore.trips.indexWhere((t) => t.inviteCode.toUpperCase() == cleanCode);
+    if (index == -1) {
+      throw const AppException('No trip found with that code. Double-check it with your friend.');
+    }
+    final trip = DemoStore.trips[index];
+    if (!trip.members.any((m) => m.userId == uid)) {
+      DemoStore.trips[index] = trip.copyWith(members: [
+        ...trip.members,
+        TripMemberEntity(
+          id: _uuid.v4(),
+          tripId: trip.id,
+          userId: uid,
+          role: 'member',
+          joinedAt: DateTime.now(),
+          user: DemoStore.userEntity(uid),
+        ),
+      ]);
+    }
+    await refresh();
+    return _byId(trip.id);
   }
 
-  TripEntity? _joinMockTrip(String currentUserId, String cleanCode) {
-    try {
-      final trip = MockData.trips.firstWhere(
-        (t) => t.inviteCode.toUpperCase() == cleanCode,
-      );
-
-      final hasMember = trip.members.any((m) => m.userId == currentUserId);
-      if (!hasMember) {
-        final userEntity = _ref.read(authProvider).user ?? MockData.currentUser;
-        trip.members.add(
-          TripMemberEntity(
-            id: 'member-mock-${DateTime.now().millisecondsSinceEpoch}',
-            tripId: trip.id,
-            userId: currentUserId,
-            role: 'member',
-            joinedAt: DateTime.now(),
-            user: userEntity,
-          ),
-        );
-      }
-      loadTrips();
-      return trip;
-    } catch (_) {
-      throw Exception('Trip not found with invite code: $cleanCode');
+  Future<void> updateTrip(
+    String tripId, {
+    required String name,
+    required String destination,
+    String? description,
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    if (_isCloud) {
+      final updated = await _db
+          .from('trips')
+          .update({
+            'name': name,
+            'destination': destination,
+            'description': description,
+            'start_date': AppFormatters.dbDate(startDate),
+            'end_date': AppFormatters.dbDate(endDate),
+          })
+          .eq('id', tripId)
+          .select('id');
+      if (updated.isEmpty) throw const AppException('Only trip admins can edit the trip.');
+      await refresh(throwOnError: true);
+      return;
     }
+
+    final index = DemoStore.trips.indexWhere((t) => t.id == tripId);
+    if (index != -1) {
+      final old = DemoStore.trips[index];
+      DemoStore.trips[index] = TripEntity(
+        id: old.id,
+        name: name,
+        description: description,
+        destination: destination,
+        startDate: startDate,
+        endDate: endDate,
+        inviteCode: old.inviteCode,
+        createdBy: old.createdBy,
+        createdAt: old.createdAt,
+        members: old.members,
+      );
+    }
+    await refresh();
+  }
+
+  Future<void> leaveTrip(String tripId) => removeMember(tripId, userId ?? '');
+
+  Future<void> removeMember(String tripId, String memberUserId) async {
+    if (_isCloud) {
+      final removed = await _db
+          .from('trip_members')
+          .delete()
+          .eq('trip_id', tripId)
+          .eq('user_id', memberUserId)
+          .select('id');
+      if (removed.isEmpty) throw const AppException("Couldn't remove — you may not have permission.");
+      await refresh(throwOnError: true);
+      return;
+    }
+    final index = DemoStore.trips.indexWhere((t) => t.id == tripId);
+    if (index != -1) {
+      final trip = DemoStore.trips[index];
+      DemoStore.trips[index] =
+          trip.copyWith(members: trip.members.where((m) => m.userId != memberUserId).toList());
+    }
+    await refresh();
   }
 
   Future<void> deleteTrip(String tripId) async {
-    try {
-      final authState = _ref.read(authProvider);
-      final isDemo = authState.isDemo;
-
-      if (!isDemo && _client != null && _client!.auth.currentUser != null) {
-        try {
-          await _client!.from('trips').delete().eq('id', tripId);
-          await loadTrips();
-        } catch (e) {
-          debugPrint('[TripsNotifier] Error deleting trip on Supabase: $e');
-          _deleteMockTrip(tripId);
-        }
-      } else {
-        _deleteMockTrip(tripId);
-      }
-    } catch (e) {
-      debugPrint('[TripsNotifier] Error deleting trip: $e');
+    if (_isCloud) {
+      final deleted = await _db.from('trips').delete().eq('id', tripId).select('id');
+      if (deleted.isEmpty) throw const AppException('Only the person who created the trip can delete it.');
+      await refresh(throwOnError: true);
+      return;
     }
-  }
-
-  void _deleteMockTrip(String tripId) {
-    MockData.trips.removeWhere((t) => t.id == tripId);
-    loadTrips();
+    DemoStore.trips.removeWhere((t) => t.id == tripId);
+    await refresh();
   }
 
   static String generateInviteCode() {
-    // 6-character high entropy uppercase alphanumeric avoiding ambiguous characters (0, O, 1, I)
+    // 6 chars, uppercase, avoiding look-alikes (0/O, 1/I).
     const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
     final random = Random.secure();
-    return List.generate(6, (i) => chars[random.nextInt(chars.length)]).join();
+    return List.generate(6, (_) => chars[random.nextInt(chars.length)]).join();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    final channel = _channel;
+    if (channel != null) SupabaseConfig.client?.removeChannel(channel);
+    super.dispose();
   }
 }
 
-final tripsProvider = StateNotifierProvider<TripsNotifier, List<TripEntity>>((ref) {
-  return TripsNotifier(ref);
+final tripsProvider = StateNotifierProvider<TripsNotifier, AsyncValue<List<TripEntity>>>((ref) {
+  // Rebuild (and reload) whenever a different user signs in or demo mode toggles.
+  final userId = ref.watch(authProvider.select((s) => s.user?.id));
+  final isDemo = ref.watch(authProvider.select((s) => s.isDemo));
+  return TripsNotifier(ref, userId: userId, isDemo: isDemo);
 });
 
-final selectedTripProvider = StateProvider<TripEntity?>((ref) => null);
-
 final tripByIdProvider = Provider.family<TripEntity?, String>((ref, tripId) {
-  final trips = ref.watch(tripsProvider);
-  try {
-    return trips.firstWhere((t) => t.id == tripId);
-  } catch (_) {
-    return null;
-  }
+  final trips = ref.watch(tripsProvider).valueOrNull ?? const [];
+  return trips.where((t) => t.id == tripId).firstOrNull;
+});
+
+/// userId → display name for everyone in the trip.
+final tripMemberNamesProvider = Provider.family<Map<String, String>, String>((ref, tripId) {
+  return ref.watch(tripByIdProvider(tripId))?.memberNames ?? const {};
 });

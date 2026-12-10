@@ -1,10 +1,12 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../core/data/mock_data.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
+import 'package:supabase_flutter/supabase_flutter.dart' as supa show AuthState;
+import '../../../../core/data/demo_store.dart';
 import '../../../../core/supabase/supabase_config.dart';
+import '../../../../core/utils/errors.dart';
 import '../../domain/user_entity.dart';
 
 enum AuthStatus { initial, authenticated, unauthenticated }
@@ -12,41 +14,49 @@ enum AuthStatus { initial, authenticated, unauthenticated }
 class AuthState {
   final AuthStatus status;
   final UserEntity? user;
-  final String? backupEmail;
   final bool isDemo;
   final bool isLoading;
+
+  /// Something went wrong (shown in red).
   final String? error;
+
+  /// Neutral/positive message, e.g. "check your inbox" (shown in green).
+  final String? info;
 
   const AuthState({
     this.status = AuthStatus.initial,
     this.user,
-    this.backupEmail,
     this.isDemo = false,
     this.isLoading = false,
     this.error,
+    this.info,
   });
 
+  /// [error] and [info] are cleared unless passed explicitly.
   AuthState copyWith({
     AuthStatus? status,
     UserEntity? user,
-    String? backupEmail,
     bool? isDemo,
     bool? isLoading,
     String? error,
+    String? info,
   }) {
     return AuthState(
       status: status ?? this.status,
       user: user ?? this.user,
-      backupEmail: backupEmail ?? this.backupEmail,
       isDemo: isDemo ?? this.isDemo,
       isLoading: isLoading ?? this.isLoading,
       error: error,
+      info: info,
     );
   }
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  StreamSubscription<AuthState>? _authSubscription;
+  static const _demoKey = 'is_demo_mode';
+  static const _demoNameKey = 'demo_display_name';
+
+  StreamSubscription<supa.AuthState>? _authSubscription;
 
   AuthNotifier() : super(const AuthState()) {
     _init();
@@ -54,34 +64,38 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   SupabaseClient? get _client => SupabaseConfig.client;
 
+  /// Whether real accounts are available in this build.
+  bool get cloudAvailable => _client != null;
+
   Future<void> _init() async {
-    // If Supabase is available, subscribe to auth state changes
     final client = _client;
     if (client != null) {
-      client.auth.onAuthStateChange.listen((data) {
-        final session = data.session;
-        if (session != null && !state.isDemo) {
-          final user = _userFromSupabase(session.user);
-          state = AuthState(
-            status: AuthStatus.authenticated,
-            user: user,
-            backupEmail: user.email,
-            isDemo: false,
-          );
-        } else if (data.event == AuthChangeEvent.signedOut && !state.isDemo) {
-          state = const AuthState(status: AuthStatus.unauthenticated);
-        }
-      });
+      _authSubscription = client.auth.onAuthStateChange.listen(
+        (data) {
+          if (state.isDemo || !mounted) return;
+          final session = data.session;
+          if (session != null) {
+            state = AuthState(
+              status: AuthStatus.authenticated,
+              user: _userFromSupabase(session.user),
+            );
+          } else if (data.event == AuthChangeEvent.signedOut) {
+            state = const AuthState(status: AuthStatus.unauthenticated);
+          }
+        },
+        onError: (Object e) => debugPrint('[AuthNotifier] auth stream error: $e'),
+      );
     }
-
-    await checkAuth();
+    await _restore();
   }
 
   UserEntity _userFromSupabase(User user) {
     final metadata = user.userMetadata ?? {};
-    final displayName = metadata['full_name'] as String? ??
-        metadata['name'] as String? ??
-        (user.email != null ? user.email!.split('@').first : 'Traveler');
+    final displayName = (metadata['full_name'] as String?)?.trim().isNotEmpty == true
+        ? metadata['full_name'] as String
+        : (metadata['name'] as String?)?.trim().isNotEmpty == true
+            ? metadata['name'] as String
+            : (user.email?.split('@').first ?? 'Traveler');
 
     return UserEntity(
       id: user.id,
@@ -92,124 +106,72 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
   }
 
-  Future<void> checkAuth() async {
-    state = state.copyWith(isLoading: true, error: null);
+  Future<UserEntity> _demoUser(SharedPreferences prefs) async {
+    final name = prefs.getString(_demoNameKey) ?? 'Alex';
+    DemoStore.currentUserName = name;
+    return UserEntity(
+      id: DemoStore.currentUserId,
+      displayName: name,
+      email: 'demo@tripbuddy.app',
+      createdAt: DateTime.now(),
+    );
+  }
 
+  Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedDemoMode = prefs.getBool('is_demo_mode') ?? false;
-
-      if (savedDemoMode) {
-        final localName = prefs.getString('user_display_name') ?? 'Alex Traveler';
-        final localEmail = prefs.getString('user_backup_email') ?? 'demo@tripbuddy.local';
-        final demoUser = UserEntity(
-          id: 'demo-user-id',
-          displayName: localName,
-          email: localEmail,
-          avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150',
-          createdAt: DateTime.now(),
-        );
-        MockData.currentUser = demoUser;
-        MockData.userNames[demoUser.id] = demoUser.displayName;
-
-        state = AuthState(
-          status: AuthStatus.authenticated,
-          user: demoUser,
-          backupEmail: localEmail,
-          isDemo: true,
-          isLoading: false,
-        );
+      if (prefs.getBool(_demoKey) ?? false) {
+        final user = await _demoUser(prefs);
+        if (!mounted) return;
+        state = AuthState(status: AuthStatus.authenticated, user: user, isDemo: true);
         return;
       }
 
-      final client = _client;
-      if (client != null) {
-        final session = client.auth.currentSession;
-        if (session != null) {
-          final user = _userFromSupabase(session.user);
-          state = AuthState(
-            status: AuthStatus.authenticated,
-            user: user,
-            backupEmail: user.email,
-            isDemo: false,
-            isLoading: false,
-          );
-          return;
-        }
+      final session = _client?.auth.currentSession;
+      if (!mounted) return;
+      if (session != null) {
+        state = AuthState(status: AuthStatus.authenticated, user: _userFromSupabase(session.user));
+      } else {
+        state = const AuthState(status: AuthStatus.unauthenticated);
       }
-
-      state = const AuthState(
-        status: AuthStatus.unauthenticated,
-        isLoading: false,
-      );
     } catch (e) {
-      debugPrint('[AuthNotifier] checkAuth error: $e');
-      state = const AuthState(
-        status: AuthStatus.unauthenticated,
-        isLoading: false,
-      );
+      debugPrint('[AuthNotifier] restore error: $e');
+      if (mounted) state = const AuthState(status: AuthStatus.unauthenticated);
     }
   }
 
   Future<bool> login(String email, String password) async {
-    state = state.copyWith(isLoading: true, error: null);
-
     final client = _client;
     if (client == null) {
-      state = state.copyWith(
-        isLoading: false,
-        error: 'Supabase is not configured or offline. Please check your credentials or continue in Demo Mode.',
-      );
+      state = state.copyWith(error: 'Accounts are not set up in this version of the app. Try the demo instead.');
       return false;
     }
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
-
+      final response = await client.auth.signInWithPassword(email: email, password: password);
       final user = response.user;
       if (user == null) {
-        state = state.copyWith(
-          isLoading: false,
-          error: 'Sign in failed. Please check your credentials.',
-        );
+        state = state.copyWith(isLoading: false, error: 'Sign in failed. Please try again.');
         return false;
       }
-
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('is_demo_mode', false);
-
-      final userEntity = _userFromSupabase(user);
-      state = AuthState(
-        status: AuthStatus.authenticated,
-        user: userEntity,
-        backupEmail: userEntity.email,
-        isDemo: false,
-        isLoading: false,
-      );
+      await prefs.setBool(_demoKey, false);
+      state = AuthState(status: AuthStatus.authenticated, user: _userFromSupabase(user));
       return true;
-    } on AuthException catch (e) {
-      state = state.copyWith(isLoading: false, error: e.message);
-      return false;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Connection failed: ${e.toString()}');
+      state = state.copyWith(isLoading: false, error: friendlyError(e));
       return false;
     }
   }
 
   Future<bool> signUp(String name, String email, String password) async {
-    state = state.copyWith(isLoading: true, error: null);
-
     final client = _client;
     if (client == null) {
-      state = state.copyWith(
-        isLoading: false,
-        error: 'Supabase is not configured or offline. Please check your credentials or continue in Demo Mode.',
-      );
+      state = state.copyWith(error: 'Accounts are not set up in this version of the app. Try the demo instead.');
       return false;
     }
+    state = state.copyWith(isLoading: true);
 
     try {
       final response = await client.auth.signUp(
@@ -220,141 +182,89 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       final user = response.user;
       if (user == null) {
+        state = state.copyWith(isLoading: false, error: 'Sign up failed. Please try again.');
+        return false;
+      }
+
+      // Supabase returns a user with no identities when the email is taken
+      // (to avoid leaking which emails exist).
+      if (user.identities != null && user.identities!.isEmpty) {
         state = state.copyWith(
           isLoading: false,
-          error: 'Sign up failed. Please try again.',
+          error: 'An account with this email already exists. Try signing in.',
         );
         return false;
       }
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('is_demo_mode', false);
+      await prefs.setBool(_demoKey, false);
 
-      // If email confirmation is enabled, session might be null
       if (response.session == null) {
         state = state.copyWith(
           isLoading: false,
-          error: 'Confirmation email sent! Please check your inbox before logging in.',
+          info: 'Almost there! We sent a confirmation link to $email. Open it, then sign in here.',
         );
         return false;
       }
 
-      final userEntity = _userFromSupabase(user);
-      state = AuthState(
-        status: AuthStatus.authenticated,
-        user: userEntity,
-        backupEmail: userEntity.email,
-        isDemo: false,
-        isLoading: false,
-      );
+      state = AuthState(status: AuthStatus.authenticated, user: _userFromSupabase(user));
       return true;
-    } on AuthException catch (e) {
-      state = state.copyWith(isLoading: false, error: e.message);
-      return false;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Sign up error: ${e.toString()}');
+      state = state.copyWith(isLoading: false, error: friendlyError(e));
       return false;
     }
   }
 
   Future<void> continueAsDemo() async {
-    state = state.copyWith(isLoading: true, error: null);
-
+    state = state.copyWith(isLoading: true);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('is_demo_mode', true);
-
-    final name = prefs.getString('user_display_name') ?? 'Alex Traveler';
-    final email = prefs.getString('user_backup_email') ?? 'demo@tripbuddy.local';
-
-    final demoUser = UserEntity(
-      id: 'demo-user-id',
-      displayName: name,
-      email: email,
-      avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150',
-      createdAt: DateTime.now(),
-    );
-
-    MockData.currentUser = demoUser;
-    MockData.userNames[demoUser.id] = demoUser.displayName;
-
-    state = AuthState(
-      status: AuthStatus.authenticated,
-      user: demoUser,
-      backupEmail: email,
-      isDemo: true,
-      isLoading: false,
-    );
+    await prefs.setBool(_demoKey, true);
+    DemoStore.reset();
+    final user = await _demoUser(prefs);
+    if (!mounted) return;
+    state = AuthState(status: AuthStatus.authenticated, user: user, isDemo: true);
   }
 
   Future<void> logout() async {
+    final wasDemo = state.isDemo;
     state = state.copyWith(isLoading: true);
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('is_demo_mode', false);
+    await prefs.setBool(_demoKey, false);
 
-    final client = _client;
-    if (client != null && !state.isDemo) {
+    if (wasDemo) {
+      DemoStore.reset();
+    } else {
       try {
-        await client.auth.signOut();
+        await _client?.auth.signOut();
       } catch (e) {
-        debugPrint('[AuthNotifier] SignOut error: $e');
+        debugPrint('[AuthNotifier] signOut error: $e');
       }
     }
-
-    state = const AuthState(status: AuthStatus.unauthenticated);
+    if (mounted) state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
-  Future<void> updateProfile(String name, String backupEmail) async {
-    state = state.copyWith(isLoading: true);
+  /// Updates the display name. Throws on failure.
+  Future<void> updateDisplayName(String name) async {
+    final current = state.user;
+    if (current == null) return;
 
-    try {
+    if (state.isDemo) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('user_display_name', name);
-      await prefs.setString('user_backup_email', backupEmail);
-
+      await prefs.setString(_demoNameKey, name);
+      DemoStore.currentUserName = name;
+    } else {
       final client = _client;
-      if (client != null && !state.isDemo && client.auth.currentUser != null) {
-        await client.auth.updateUser(
-          UserAttributes(data: {'full_name': name, 'name': name}),
-        );
-        try {
-          await client.from('profiles').update({
-            'display_name': name,
-          }).eq('id', client.auth.currentUser!.id);
-        } catch (_) {}
-      }
-
-      final currentUser = state.user;
-      final updatedUser = UserEntity(
-        id: currentUser?.id ?? 'demo-user-id',
-        displayName: name,
-        email: backupEmail.isNotEmpty ? backupEmail : (currentUser?.email ?? ''),
-        avatarUrl: currentUser?.avatarUrl ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150',
-        createdAt: currentUser?.createdAt ?? DateTime.now(),
-      );
-
-      MockData.currentUser = updatedUser;
-      MockData.userNames[updatedUser.id] = updatedUser.displayName;
-
-      state = state.copyWith(
-        user: updatedUser,
-        backupEmail: backupEmail,
-        isLoading: false,
-      );
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      if (client == null) throw const AppException('Not connected.');
+      await client.auth.updateUser(UserAttributes(data: {'full_name': name, 'name': name}));
+      await client.from('profiles').update({'display_name': name}).eq('id', current.id);
     }
+    if (mounted) state = state.copyWith(user: current.copyWith(displayName: name));
   }
 
-  // Deprecated/compatibility stubs
-  Future<bool> signInWithGoogle() async {
-    state = state.copyWith(
-      error: 'Google Sign-In requires native platform client configuration in Supabase Dashboard. Use email/password or Demo Mode.',
-    );
-    return false;
+  void clearMessages() {
+    if (state.error != null || state.info != null) state = state.copyWith();
   }
-
-  Future<void> signInWithGoogleMock() async => continueAsDemo();
 
   @override
   void dispose() {
@@ -369,6 +279,10 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
 
 final currentUserProvider = Provider<UserEntity?>((ref) {
   return ref.watch(authProvider).user;
+});
+
+final currentUserIdProvider = Provider<String>((ref) {
+  return ref.watch(authProvider.select((s) => s.user?.id)) ?? '';
 });
 
 final isDemoModeProvider = Provider<bool>((ref) {

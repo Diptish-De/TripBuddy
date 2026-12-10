@@ -27,13 +27,44 @@ class TripEntity {
     this.members = const [],
   });
 
-  int get durationDays => endDate.difference(startDate).inDays + 1;
-  int get durationNights => endDate.difference(startDate).inDays;
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+  DateTime get _start => _day(startDate);
+  DateTime get _end => _day(endDate);
+  DateTime get _today => _day(DateTime.now());
 
-  bool get isUpcoming => startDate.isAfter(DateTime.now());
-  bool get isOngoing =>
-      DateTime.now().isAfter(startDate) && DateTime.now().isBefore(endDate);
-  bool get isPast => endDate.isBefore(DateTime.now());
+  int get durationDays => _end.difference(_start).inDays + 1;
+  int get durationNights => _end.difference(_start).inDays;
+
+  /// Compared by calendar day, so the whole last day still counts as ongoing.
+  bool get isUpcoming => _start.isAfter(_today);
+  bool get isOngoing => !_today.isBefore(_start) && !_today.isAfter(_end);
+  bool get isPast => _end.isBefore(_today);
+
+  int get daysUntilStart => _start.difference(_today).inDays;
+
+  /// 1-based day number of [date] within the trip (may be <1 or >duration).
+  int dayNumberOf(DateTime date) => _day(date).difference(_start).inDays + 1;
+
+  int get currentDayNumber => dayNumberOf(DateTime.now());
+
+  List<DateTime> get days {
+    final count = durationDays.clamp(1, 366);
+    return List.generate(count, (i) => DateTime(_start.year, _start.month, _start.day + i));
+  }
+
+  bool isAdmin(String userId) =>
+      createdBy == userId || members.any((m) => m.userId == userId && m.isAdmin);
+
+  String memberName(String userId) {
+    for (final m in members) {
+      if (m.userId == userId) return m.user?.displayName ?? 'Member';
+    }
+    return 'Former member';
+  }
+
+  Map<String, String> get memberNames => {
+        for (final m in members) m.userId: m.user?.displayName ?? 'Member',
+      };
 
   TripEntity copyWith({
     String? name,
@@ -78,4 +109,5 @@ class TripMemberEntity {
   });
 
   bool get isAdmin => role == 'admin';
+  String get displayName => user?.displayName ?? 'Member';
 }

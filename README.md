@@ -1,38 +1,139 @@
 # TripBuddy ✈️
 
-Collaborative group travel planning, budgeting, debt simplification, and itinerary management.
+Plan a group trip together: a shared day-by-day plan, expense splitting with
+"who owes whom", a packing checklist, notes, polls and a group chat. Everything
+syncs live between everyone in the trip.
 
-## 🚀 Quick Start
+## 📲 Download (Android)
 
-### 1. TripBuddy Web UI (React + Tailwind CSS + Vite)
-The rich, interactive web UI is located in `web-ui/`.
+**[⬇️ Download TripBuddy.apk](https://github.com/Diptish-De/TripBuddy/releases/latest/download/TripBuddy.apk)**
+· [All releases](https://github.com/Diptish-De/TripBuddy/releases)
 
-From the project root:
-```bash
-# Using npm or pnpm
-npm run dev
-# or
-pnpm dev
+1. Open the downloaded file and allow **"Install unknown apps"** when Android asks.
+   Play Protect may warn about an unknown developer. Tap **Install anyway**.
+2. Create an account (name, email, password).
+3. Tap **Join trip** and enter the 6-letter code from your friend, or create a
+   trip and tap **Invite** to share it.
 
-# Or double-click / run:
-./run-web.bat
-```
-Then open: **http://localhost:5173**
+To update, install the new APK over the old one. Your account and trips stay.
 
-Available commands from root:
-- `npm run dev` - Start the Web UI dev server
-- `npm run build:web` - Build the Web UI production bundle
-- `npm run preview:web` - Preview the production build
-- `npm run install:web` - Install web UI dependencies
+> The link starts working once the first build has been published. GitHub
+> Actions builds and publishes a new APK on every push to `main`. See
+> [Releasing](#3-release-the-apk-github-actions).
+
+## Features
+
+- **Trips & invites**: create a trip and share a 6-letter code. The invite message includes the download link.
+- **Plan**: day-by-day itinerary with times, places that open in Google Maps, and categories.
+- **Expenses**: add expenses, split them equally between chosen people, see your balance, and settle up in the fewest payments.
+- **Packing**: shared checklist with "who brings what", quick-add suggestions and progress.
+- **Notes & Polls**: pinned notes (hotel details, booking refs) and polls with single or multiple choice.
+- **Chat**: group chat for the trip.
+- **Demo mode**: try everything offline with sample data, no account needed.
+- Light/dark theme, pull-to-refresh, and a friendly message for every error.
 
 ---
 
-### 2. TripBuddy Mobile App (Flutter)
-The multi-platform Flutter app is located in `lib/`.
+## 1. Set up the backend (Supabase), once
 
-```bash
-flutter run -d chrome
-# or for Android:
-flutter run -d android
+The app needs a free [Supabase](https://supabase.com) project for accounts and syncing.
+
+1. Create a project at **supabase.com → New project** (free tier is fine).
+2. Open **SQL Editor → New query**, paste the whole of [`supabase/setup.sql`](supabase/setup.sql) and **Run**.
+   It contains both files in `supabase/migrations/`, in order.
+3. **Authentication → Sign In / Providers → Email**: turn **"Confirm email" off**.
+   Leave it off. Supabase's free email service only sends a few emails per hour,
+   so a group signing up at once would otherwise get stuck waiting for confirmation emails.
+4. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key**.
+
+The anon key is meant to be public. Row-level security in the SQL protects the data.
+
+## 2. Configuration: nothing is hard-coded
+
+The app reads its settings at **build time** (`--dart-define`). There are no
+keys or URLs in the source code.
+
+| Key | What |
+| --- | --- |
+| `SUPABASE_URL` | Supabase Project URL |
+| `SUPABASE_ANON_KEY` | Supabase anon / publishable key |
+| `APP_DOWNLOAD_URL` | *(optional)* link added to invite messages; CI sets it to the latest release |
+
+- **GitHub Actions**: repository secrets (see below).
+- **Local builds**: copy `.env.example` to `.env` (git-ignored) and fill it in. Then use
+  `--dart-define-from-file=.env`. VS Code's launch config already passes it.
+- **Vercel (web)**: Project → Settings → Environment Variables, using the same names.
+
+## 3. Release the APK (GitHub Actions)
+
+The workflow [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)
+does the following:
+1. runs the tests;
+2. builds a signed APK;
+3. publishes it as the latest GitHub Release, which is where the download link above points.
+
+One-time setup (**Settings → Secrets and variables → Actions → New repository secret**):
+
+| Secret | Value |
+| --- | --- |
+| `SUPABASE_URL` | from step 1 |
+| `SUPABASE_ANON_KEY` | from step 1 |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | release signing key (already added) |
+
+Then open **Actions → Android APK → Run workflow**. Pushes to `main` that change the app
+also trigger it. A build takes about 8–10 minutes.
+
+## 4. Build locally (optional)
+
+You need the Flutter SDK (3.29+) and the Android SDK with JDK 17.
+
+**Windows script:** checks that `.env` points at a live Supabase project with the SQL set up,
+then builds `dist\TripBuddy.apk`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 ```
 
+**Manually:**
+
+```bash
+flutter build apk --release --dart-define-from-file=.env
+# → build/app/outputs/flutter-apk/app-release.apk
+```
+
+### Signing key: back it up
+
+Release builds are signed with `android/app/tripbuddy-release.jks`, using the
+passwords in `android/key.properties`. Both files are git-ignored, and GitHub
+Actions has encrypted copies as secrets. **Keep a copy of both somewhere safe.**
+Android only installs an update over the existing app if it is signed with the
+same key. If the files are missing, a local build falls back to the debug key.
+
+## Development
+
+```bash
+flutter analyze
+flutter test                                   # unit + demo-mode UI smoke tests
+flutter run --dart-define-from-file=.env       # on a connected device / emulator
+flutter test tool/generate_icons.dart          # re-render launcher icons + splash logo
+```
+
+Project layout: `lib/core` holds config, the theme, shared widgets, utilities and
+the demo data store. `lib/features/<feature>` holds `domain` (models/logic) and
+`presentation` (providers, screens, widgets).
+
+---
+
+## Web UI (React + Tailwind CSS + Vite)
+
+A separate web UI lives in `web-ui/`. From the project root:
+
+```bash
+npm run dev        # or: pnpm dev, or run ./run-web.bat
+```
+
+Then open **http://localhost:5173**. Other commands:
+
+- `npm run build:web` - Build the Web UI production bundle
+- `npm run preview:web` - Preview the production build
+- `npm run install:web` - Install web UI dependencies

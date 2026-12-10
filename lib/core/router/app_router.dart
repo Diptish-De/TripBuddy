@@ -5,55 +5,63 @@ import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/trips/presentation/screens/home_screen.dart';
+import '../../features/trips/presentation/screens/trip_dashboard_screen.dart';
 
-/// Bridge between Riverpod and GoRouter — forces route re-evaluation on auth change.
+/// Bridges Riverpod auth state to GoRouter so routes re-evaluate on sign in/out.
 class RouterRefreshNotifier extends ChangeNotifier {
   RouterRefreshNotifier(Ref ref) {
-    ref.listen(authProvider, (_, _) => notifyListeners());
+    ref.listen<AuthStatus>(
+      authProvider.select((s) => s.status),
+      (_, _) => notifyListeners(),
+    );
   }
 }
 
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = RouterRefreshNotifier(ref);
+  ref.onDispose(refreshNotifier.dispose);
 
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
-      final authState = ref.read(authProvider);
-      final isSplash = state.matchedLocation == '/splash';
-      final isLogin = state.matchedLocation == '/login';
+      final status = ref.read(authProvider).status;
+      final location = state.matchedLocation;
+      final isSplash = location == '/splash';
+      final isLogin = location == '/login';
 
-      // Still loading
-      if (authState.status == AuthStatus.initial) {
-        return isSplash ? null : '/splash';
-      }
-
-      // Not authenticated
-      if (authState.status == AuthStatus.unauthenticated) {
-        return isLogin ? null : '/login';
-      }
-
-      // Authenticated (cloud or demo) — redirect away from splash and login
-      if (isSplash || isLogin) {
-        return '/';
-      }
-
+      if (status == AuthStatus.initial) return isSplash ? null : '/splash';
+      if (status == AuthStatus.unauthenticated) return isLogin ? null : '/login';
+      if (isSplash || isLogin) return '/';
       return null;
     },
     routes: [
-      GoRoute(
-        path: '/splash',
-        builder: (context, state) => const SplashScreen(),
-      ),
+      GoRoute(path: '/splash', builder: (context, state) => const SplashScreen()),
       GoRoute(
         path: '/login',
-        builder: (context, state) => const LoginScreen(),
+        pageBuilder: (context, state) => _fade(state, const LoginScreen()),
       ),
       GoRoute(
         path: '/',
-        builder: (context, state) => const HomeScreen(),
+        pageBuilder: (context, state) => _fade(state, const HomeScreen()),
+        routes: [
+          GoRoute(
+            path: 'trip/:id',
+            builder: (context, state) => TripDashboardScreen(
+              tripId: state.pathParameters['id']!,
+              openInvite: state.uri.queryParameters['invite'] == '1',
+            ),
+          ),
+        ],
       ),
     ],
   );
 });
+
+CustomTransitionPage<void> _fade(GoRouterState state, Widget child) => CustomTransitionPage(
+      key: state.pageKey,
+      child: child,
+      transitionDuration: const Duration(milliseconds: 300),
+      transitionsBuilder: (context, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    );

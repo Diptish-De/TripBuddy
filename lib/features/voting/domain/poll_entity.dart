@@ -25,6 +25,11 @@ class PollEntity {
 
   int get totalVotes => options.fold(0, (sum, o) => sum + o.votes.length);
 
+  /// Number of distinct people who voted (differs from totalVotes for multi-choice).
+  int get voterCount => {for (final o in options) ...o.votes.map((v) => v.userId)}.length;
+
+  bool hasVoted(String userId) => options.any((o) => o.hasVoted(userId));
+
   PollEntity copyWith({
     bool? isActive,
     List<PollOptionEntity>? options,
@@ -58,6 +63,8 @@ class PollOptionEntity {
     required this.sortOrder,
     this.votes = const [],
   });
+
+  bool hasVoted(String userId) => votes.any((v) => v.userId == userId);
 
   double votePercentage(int totalVotes) {
     if (totalVotes == 0) return 0;

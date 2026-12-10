@@ -1,69 +1,70 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/mock_data.dart';
-import '../../../../core/supabase/supabase_config.dart';
-import '../../domain/expense_entity.dart';
+import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/trip_collection_notifier.dart';
+import '../../../../core/utils/errors.dart';
+import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../domain/balance_calculator.dart';
+import '../../domain/expense_entity.dart';
 
 const _uuid = Uuid();
 
-class ExpensesNotifier extends StateNotifier<List<ExpenseEntity>> {
-  final String tripId;
+class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
+  ExpensesNotifier(super.ref, super.tripId);
 
-  ExpensesNotifier(this.tripId) : super([]) {
-    loadExpenses();
-  }
+  @override
+  List<String> get tripTables => const ['expenses'];
 
-  SupabaseClient? get _client => SupabaseConfig.client;
+  @override
+  List<String> get childTables => const ['expense_splits'];
 
-  Future<void> loadExpenses() async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      try {
-        final response = await client
-            .from('expenses')
-            .select('*, splits:expense_splits(*)')
-            .eq('trip_id', tripId)
-            .order('created_at', ascending: false);
+  @override
+  List<ExpenseEntity> get demoItems => DemoStore.listFor(DemoStore.expenses, tripId);
 
-        final expenses = (response as List).map((map) {
-          final expId = map['id'] as String;
-          final splits = (map['splits'] as List? ?? []).map((s) {
-            final uid = s['user_id'] as String;
-            return ExpenseSplitEntity(
-              id: s['id'] as String,
-              expenseId: expId,
-              userId: uid,
-              userName: MockData.userNames[uid] ?? 'User',
-              amount: (s['amount'] as num).toDouble(),
-            );
-          }).toList();
+  @override
+  String idOf(ExpenseEntity item) => item.id;
 
-          final paidBy = map['paid_by'] as String;
-          return ExpenseEntity(
-            id: expId,
-            tripId: tripId,
-            paidBy: paidBy,
-            paidByName: MockData.userNames[paidBy] ?? 'User',
-            title: map['title'] ?? '',
-            amount: (map['amount'] as num).toDouble(),
-            category: map['category'] ?? 'other',
-            splitType: map['split_type'] ?? 'equal',
-            splits: splits,
-            createdAt: DateTime.parse(map['created_at'] ?? DateTime.now().toIso8601String()),
+  @override
+  List<ExpenseEntity> sortItems(List<ExpenseEntity> items) =>
+      [...items]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  Map<String, String> get _names => ref.read(tripMemberNamesProvider(tripId));
+
+  @override
+  Future<List<ExpenseEntity>> fetchCloud() async {
+    final rows = await db
+        .from('expenses')
+        .select('*, splits:expense_splits(*)')
+        .eq('trip_id', tripId)
+        .order('created_at', ascending: false);
+    final names = _names;
+
+    return rows.map((map) {
+      final expId = map['id'] as String;
+      final paidBy = map['paid_by'] as String;
+      return ExpenseEntity(
+        id: expId,
+        tripId: tripId,
+        paidBy: paidBy,
+        paidByName: names[paidBy] ?? 'Former member',
+        title: map['title'] as String? ?? '',
+        amount: (map['amount'] as num).toDouble(),
+        category: map['category'] as String? ?? 'other',
+        splitType: map['split_type'] as String? ?? 'equal',
+        splits: (map['splits'] as List? ?? const []).map((s) {
+          final uid = s['user_id'] as String;
+          return ExpenseSplitEntity(
+            id: s['id'] as String,
+            expenseId: expId,
+            userId: uid,
+            userName: names[uid] ?? 'Former member',
+            amount: (s['amount'] as num).toDouble(),
           );
-        }).toList();
-
-        state = expenses;
-        return;
-      } catch (e) {
-        debugPrint('[ExpensesNotifier] Error loading expenses from Supabase: $e. Falling back to mock data.');
-      }
-    }
-
-    state = MockData.getExpenses(tripId);
+        }).toList(),
+        createdAt: DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+        createdBy: map['created_by'] as String?,
+      );
+    }).toList();
   }
 
   Future<void> addExpense({
@@ -71,117 +72,114 @@ class ExpensesNotifier extends StateNotifier<List<ExpenseEntity>> {
     required double amount,
     required String category,
     required String paidBy,
-    required String paidByName,
     required List<String> splitAmong,
     String splitType = 'equal',
   }) async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
+    if (amount <= 0) throw const AppException('Enter an amount greater than zero.');
+    if (splitAmong.isEmpty) throw const AppException('Pick at least one person to split with.');
+
+    final shares = BalanceCalculator.splitEqually(amount, splitAmong.length);
+    final roundedAmount = (amount * 100).round() / 100;
+
+    if (isCloud) {
+      final inserted = await db
+          .from('expenses')
+          .insert({
+            'trip_id': tripId,
+            'paid_by': paidBy,
+            'title': title,
+            'amount': roundedAmount,
+            'category': category,
+            'split_type': splitType,
+            'created_by': currentUserId,
+          })
+          .select('id')
+          .single();
+      final expId = inserted['id'] as String;
       try {
-        final expenseRes = await client.from('expenses').insert({
-          'trip_id': tripId,
-          'paid_by': paidBy,
-          'title': title,
-          'amount': amount,
-          'category': category,
-          'split_type': splitType,
-        }).select().single();
-
-        final expId = expenseRes['id'] as String;
-        final splitAmount = amount / splitAmong.length;
-
-        final splitsToInsert = splitAmong.map((uid) => {
-          'expense_id': expId,
-          'user_id': uid,
-          'amount': double.parse(splitAmount.toStringAsFixed(2)),
-        }).toList();
-
-        await client.from('expense_splits').insert(splitsToInsert);
-        await loadExpenses();
-        return;
-      } catch (e) {
-        debugPrint('[ExpensesNotifier] Error adding expense to Supabase: $e');
+        await db.from('expense_splits').insert([
+          for (var i = 0; i < splitAmong.length; i++)
+            {'expense_id': expId, 'user_id': splitAmong[i], 'amount': shares[i]},
+        ]);
+      } catch (_) {
+        // Don't leave an expense with no splits behind.
+        await db.from('expenses').delete().eq('id', expId);
+        rethrow;
       }
+      await refresh();
+      return;
     }
 
-    // Local / Demo Mode write
+    final names = _names;
     final expId = _uuid.v4();
-    final splitAmount = amount / splitAmong.length;
-    final newSplits = splitAmong.map((uid) => ExpenseSplitEntity(
-      id: _uuid.v4(),
-      expenseId: expId,
-      userId: uid,
-      userName: MockData.userNames[uid] ?? 'User',
-      amount: double.parse(splitAmount.toStringAsFixed(2)),
-    )).toList();
-
-    final newExpense = ExpenseEntity(
+    demoItems.add(ExpenseEntity(
       id: expId,
       tripId: tripId,
       paidBy: paidBy,
-      paidByName: paidByName,
+      paidByName: names[paidBy] ?? 'Member',
       title: title,
-      amount: amount,
+      amount: roundedAmount,
       category: category,
       splitType: splitType,
-      splits: newSplits,
+      splits: [
+        for (var i = 0; i < splitAmong.length; i++)
+          ExpenseSplitEntity(
+            id: _uuid.v4(),
+            expenseId: expId,
+            userId: splitAmong[i],
+            userName: names[splitAmong[i]] ?? 'Member',
+            amount: shares[i],
+          ),
+      ],
       createdAt: DateTime.now(),
-    );
-
-    state = [newExpense, ...state];
+      createdBy: currentUserId,
+    ));
+    emitDemo();
   }
 
+  /// Records that [fromUserId] paid [toUserId] back.
   Future<void> settleDebt({
     required String fromUserId,
     required String fromUserName,
     required String toUserId,
     required String toUserName,
     required double amount,
-  }) async {
-    await addExpense(
-      title: 'Settlement: $fromUserName → $toUserName',
+  }) {
+    return addExpense(
+      title: '$fromUserName paid $toUserName',
       amount: amount,
       category: 'settlement',
       paidBy: fromUserId,
-      paidByName: fromUserName,
       splitAmong: [toUserId],
       splitType: 'settlement',
     );
   }
 
   Future<void> removeExpense(String expenseId) async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
+    final previous = items;
+    setItems(previous.where((e) => e.id != expenseId).toList());
+    if (isCloud) {
       try {
-        await client.from('expenses').delete().eq('id', expenseId);
-        await loadExpenses();
-        return;
-      } catch (e) {
-        debugPrint('[ExpensesNotifier] Error removing expense from Supabase: $e');
+        // Splits are removed by ON DELETE CASCADE.
+        final deleted = await db.from('expenses').delete().eq('id', expenseId).select('id');
+        if (deleted.isEmpty) throw const AppException("Couldn't delete this expense.");
+      } catch (_) {
+        setItems(previous);
+        rethrow;
       }
+      return;
     }
-    state = state.where((e) => e.id != expenseId).toList();
+    demoItems.removeWhere((e) => e.id == expenseId);
   }
 }
 
-final expensesProvider = StateNotifierProvider.family<ExpensesNotifier, List<ExpenseEntity>, String>(
-  (ref, tripId) => ExpensesNotifier(tripId),
+final expensesProvider = StateNotifierProvider.autoDispose
+    .family<ExpensesNotifier, AsyncValue<List<ExpenseEntity>>, String>(
+  (ref, tripId) => ExpensesNotifier(ref, tripId),
 );
 
-final balancesProvider = Provider.family<List<BalanceEntry>, String>((ref, tripId) {
-  final expenses = ref.watch(expensesProvider(tripId));
-  return BalanceCalculator.simplifyDebts(expenses, MockData.userNames);
-});
-
-final totalExpenseProvider = Provider.family<double, String>((ref, tripId) {
-  final expenses = ref.watch(expensesProvider(tripId));
-  // Filter out settlement records from total trip expenses
-  final actualExpenses = expenses.where((e) => e.category != 'settlement').toList();
-  return BalanceCalculator.totalTripExpense(actualExpenses);
-});
-
-final expensesByCategoryProvider = Provider.family<Map<String, double>, String>((ref, tripId) {
-  final expenses = ref.watch(expensesProvider(tripId));
-  final actualExpenses = expenses.where((e) => e.category != 'settlement').toList();
-  return BalanceCalculator.expensesByCategory(actualExpenses);
+final balancesProvider = Provider.autoDispose.family<List<BalanceEntry>, String>((ref, tripId) {
+  final expenses = ref.watch(expensesProvider(tripId)).valueOrNull ?? const [];
+  final names = ref.watch(tripMemberNamesProvider(tripId));
+  return BalanceCalculator.simplifyDebts(expenses, names);
 });

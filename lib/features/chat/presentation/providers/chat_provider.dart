@@ -1,102 +1,183 @@
-import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/mock_data.dart';
+import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/trip_collection_notifier.dart';
 import '../../../../core/supabase/supabase_config.dart';
-import '../../domain/message_entity.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../domain/message_entity.dart';
 
 const _uuid = Uuid();
+const _historyLimit = 300;
 
-class ChatNotifier extends StateNotifier<List<MessageEntity>> {
-  final String tripId;
-  final Ref _ref;
-  StreamSubscription? _subscription;
-
-  ChatNotifier(this.tripId, this._ref) : super([]) {
-    _init();
+class ChatNotifier extends StateNotifier<AsyncValue<List<MessageEntity>>> {
+  ChatNotifier(this.ref, this.tripId) : super(const AsyncLoading()) {
+    isCloud = isCloudSession(ref);
+    refresh();
+    if (isCloud) _subscribe();
   }
 
-  SupabaseClient? get _client => SupabaseConfig.client;
+  final Ref ref;
+  final String tripId;
+  late final bool isCloud;
+  RealtimeChannel? _channel;
 
-  void _init() {
-    state = MockData.getMessages(tripId);
+  SupabaseClient get _db => SupabaseConfig.client!;
+  String get _uid => ref.read(authProvider).user?.id ?? '';
 
-    final client = _client;
-    final isDemo = _ref.read(authProvider).isDemo;
+  List<MessageEntity> get _messages => state.valueOrNull ?? const [];
 
-    if (!isDemo && client != null && client.auth.currentUser != null) {
-      try {
-        _subscription = client
-            .from('messages')
-            .stream(primaryKey: ['id'])
-            .eq('trip_id', tripId)
-            .order('timestamp', ascending: true)
-            .listen((data) {
-              final messages = data.map((map) {
-                final senderId = map['sender_id'] as String? ?? '';
-                return MessageEntity(
-                  id: map['id'] as String,
-                  tripId: tripId,
-                  userId: senderId,
-                  userName: MockData.userNames[senderId] ?? 'User',
-                  content: map['text'] ?? '',
-                  messageType: senderId == 'system' ? 'system' : 'text',
-                  createdAt: DateTime.parse(map['timestamp'] ?? DateTime.now().toIso8601String()),
-                );
-              }).toList();
+  MessageEntity _fromRow(Map<String, dynamic> map) {
+    final senderId = map['sender_id'] as String? ?? '';
+    return MessageEntity(
+      id: map['id'] as String,
+      tripId: tripId,
+      userId: senderId,
+      userName: '',
+      content: map['text'] as String? ?? '',
+      messageType: senderId == 'system' ? 'system' : 'text',
+      createdAt: DateTime.tryParse(map['timestamp'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+    );
+  }
 
-              state = messages;
-            }, onError: (err) {
-              debugPrint('[ChatNotifier] Error in messages stream: $err');
-            });
-      } catch (e) {
-        debugPrint('[ChatNotifier] Stream initialization error: $e');
+  Future<void> refresh({bool throwOnError = false}) async {
+    if (!isCloud) {
+      state = AsyncData(List.of(DemoStore.listFor(DemoStore.messages, tripId)));
+      return;
+    }
+    try {
+      final rows = await _db
+          .from('messages')
+          .select()
+          .eq('trip_id', tripId)
+          .order('timestamp', ascending: false)
+          .limit(_historyLimit);
+      final loaded = rows.map(_fromRow).toList().reversed.toList();
+      // Keep any of our messages that are still sending or failed.
+      final unsent = _messages.where((m) => (m.isPending || m.isFailed) && !loaded.any((l) => l.id == m.id));
+      if (mounted) state = AsyncData([...loaded, ...unsent]);
+    } catch (e, st) {
+      debugPrint('[ChatNotifier] load failed: $e');
+      if (mounted) {
+        state = state.hasValue
+            ? AsyncValue<List<MessageEntity>>.error(e, st).copyWithPrevious(state)
+            : AsyncError<List<MessageEntity>>(e, st);
       }
+      if (throwOnError) rethrow;
+    }
+  }
+
+  void _subscribe() {
+    try {
+      final channel = _db.channel('chat:$tripId:${DateTime.now().microsecondsSinceEpoch}');
+      channel
+        ..onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'trip_id',
+            value: tripId,
+          ),
+          callback: (payload) {
+            if (!mounted || payload.newRecord.isEmpty) return;
+            final incoming = _fromRow(payload.newRecord);
+            final current = _messages;
+            final index = current.indexWhere((m) => m.id == incoming.id);
+            if (index != -1) {
+              state = AsyncData([...current]..[index] = incoming);
+            } else {
+              state = AsyncData([...current, incoming]);
+            }
+          },
+        )
+        ..subscribe();
+      _channel = channel;
+    } catch (e) {
+      debugPrint('[ChatNotifier] realtime subscribe failed: $e');
     }
   }
 
   Future<void> sendMessage(String content) async {
-    final client = _client;
-    final authUser = _ref.read(currentUserProvider);
-    final currentUserId = client?.auth.currentUser?.id ?? authUser?.id ?? MockData.currentUser.id;
-    final currentUserName = authUser?.displayName ?? MockData.currentUser.displayName;
-
-    final newMessage = MessageEntity(
+    final text = content.trim();
+    if (text.isEmpty) return;
+    final message = MessageEntity(
       id: _uuid.v4(),
       tripId: tripId,
-      userId: currentUserId,
-      userName: currentUserName,
-      content: content,
-      messageType: 'text',
+      userId: _uid,
+      userName: '',
+      content: text,
       createdAt: DateTime.now(),
+      isPending: isCloud,
     );
+    state = AsyncData([..._messages, message]);
 
-    // Optimistically append locally
-    state = [...state, newMessage];
-
-    if (client != null && client.auth.currentUser != null) {
-      try {
-        await client.from('messages').insert({
-          'trip_id': tripId,
-          'sender_id': currentUserId,
-          'text': content,
-        });
-      } catch (e) {
-        debugPrint('[ChatNotifier] Error sending message on Supabase: $e');
-      }
+    if (!isCloud) {
+      DemoStore.listFor(DemoStore.messages, tripId).add(message);
+      return;
     }
+    await _deliver(message);
+  }
+
+  Future<void> retry(String messageId) async {
+    final message = _messages.where((m) => m.id == messageId).firstOrNull;
+    if (message == null) return;
+    _replace(message.copyWith(isPending: true, isFailed: false));
+    await _deliver(message);
+  }
+
+  Future<void> _deliver(MessageEntity message) async {
+    try {
+      await _db.from('messages').insert({
+        'id': message.id,
+        'trip_id': tripId,
+        'sender_id': message.userId,
+        'text': message.content,
+      });
+      _markDelivered(message.id);
+    } on PostgrestException catch (e) {
+      // 23505 = the first attempt actually reached the server; treat as sent.
+      if (e.code == '23505') {
+        _markDelivered(message.id);
+        return;
+      }
+      _replace(message.copyWith(isPending: false, isFailed: true));
+      rethrow;
+    } catch (e) {
+      _replace(message.copyWith(isPending: false, isFailed: true));
+      rethrow;
+    }
+  }
+
+  void _markDelivered(String id) {
+    final current = _messages.where((m) => m.id == id).firstOrNull;
+    if (current != null && current.isPending) _replace(current.copyWith(isPending: false));
+  }
+
+  void _replace(MessageEntity message) {
+    if (!mounted) return;
+    final current = _messages;
+    final index = current.indexWhere((m) => m.id == message.id);
+    if (index == -1) return;
+    state = AsyncData([...current]..[index] = message);
+  }
+
+  void discard(String messageId) {
+    if (!mounted) return;
+    state = AsyncData(_messages.where((m) => m.id != messageId).toList());
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    final channel = _channel;
+    if (channel != null) SupabaseConfig.client?.removeChannel(channel);
     super.dispose();
   }
 }
 
-final chatProvider = StateNotifierProvider.family<ChatNotifier, List<MessageEntity>, String>(
-  (ref, tripId) => ChatNotifier(tripId, ref),
+final chatProvider = StateNotifierProvider.autoDispose
+    .family<ChatNotifier, AsyncValue<List<MessageEntity>>, String>(
+  (ref, tripId) => ChatNotifier(ref, tripId),
 );

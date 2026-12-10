@@ -1,137 +1,145 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/mock_data.dart';
-import '../../../../core/supabase/supabase_config.dart';
+import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/trip_collection_notifier.dart';
+import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../domain/packing_item_entity.dart';
 
 const _uuid = Uuid();
 
-class PackingNotifier extends StateNotifier<List<PackingItemEntity>> {
-  final String tripId;
+class PackingNotifier extends TripCollectionNotifier<PackingItemEntity> {
+  PackingNotifier(super.ref, super.tripId);
 
-  PackingNotifier(this.tripId) : super([]) {
-    loadPackingItems();
+  @override
+  List<String> get tripTables => const ['packing_items'];
+
+  @override
+  List<PackingItemEntity> get demoItems => DemoStore.listFor(DemoStore.packing, tripId);
+
+  @override
+  String idOf(PackingItemEntity item) => item.id;
+
+  @override
+  List<PackingItemEntity> sortItems(List<PackingItemEntity> items) =>
+      [...items]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  @override
+  Future<List<PackingItemEntity>> fetchCloud() async {
+    final rows = await db.from('packing_items').select().eq('trip_id', tripId);
+    final names = ref.read(tripMemberNamesProvider(tripId));
+    return rows.map((map) {
+      final assignedTo = map['assigned_to'] as String?;
+      return PackingItemEntity(
+        id: map['id'] as String,
+        tripId: tripId,
+        itemName: map['name'] as String? ?? '',
+        category: map['category'] as String? ?? 'other',
+        isPacked: map['is_packed'] as bool? ?? false,
+        assignedTo: assignedTo,
+        assignedToName: assignedTo != null ? names[assignedTo] : null,
+        addedBy: '',
+        createdAt: DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+      );
+    }).toList();
   }
 
-  SupabaseClient? get _client => SupabaseConfig.client;
+  Future<void> addItems(List<String> names, {required String category, String? assignedTo}) async {
+    final clean = names.map((n) => n.trim()).where((n) => n.isNotEmpty).toList();
+    if (clean.isEmpty) return;
 
-  Future<void> loadPackingItems() async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      try {
-        final response = await client
-            .from('packing_items')
-            .select()
-            .eq('trip_id', tripId);
-
-        final items = (response as List).map((map) {
-          final assignedTo = map['assigned_to'] as String?;
-          return PackingItemEntity(
-            id: map['id'] as String,
-            tripId: tripId,
-            itemName: map['name'] ?? '',
-            category: map['category'] ?? 'other',
-            isPacked: map['is_packed'] ?? false,
-            assignedTo: assignedTo,
-            assignedToName: assignedTo != null ? MockData.userNames[assignedTo] : null,
-            addedBy: '',
-            createdAt: DateTime.now(),
-          );
-        }).toList();
-
-        state = items;
-        return;
-      } catch (e) {
-        debugPrint('[PackingNotifier] Error loading packing items from Supabase: $e');
-      }
+    if (isCloud) {
+      await db.from('packing_items').insert([
+        for (final name in clean)
+          {
+            'trip_id': tripId,
+            'name': name,
+            'category': category,
+            'assigned_to': assignedTo,
+            'is_packed': false,
+          },
+      ]);
+      await refresh();
+      return;
     }
 
-    state = MockData.getPackingItems(tripId);
-  }
-
-  Future<void> addItem({
-    required String itemName,
-    required String category,
-    String? assignedTo,
-    String? assignedToName,
-  }) async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      try {
-        await client.from('packing_items').insert({
-          'trip_id': tripId,
-          'name': itemName,
-          'category': category,
-          'assigned_to': assignedTo,
-          'is_packed': false,
-        });
-
-        await loadPackingItems();
-        return;
-      } catch (e) {
-        debugPrint('[PackingNotifier] Error adding packing item to Supabase: $e');
-      }
+    final memberNames = ref.read(tripMemberNamesProvider(tripId));
+    for (final name in clean) {
+      demoItems.add(PackingItemEntity(
+        id: _uuid.v4(),
+        tripId: tripId,
+        itemName: name,
+        category: category,
+        assignedTo: assignedTo,
+        assignedToName: assignedTo != null ? memberNames[assignedTo] : null,
+        addedBy: currentUserId,
+        createdAt: DateTime.now(),
+      ));
     }
-
-    // Local / Demo Mode
-    final newItem = PackingItemEntity(
-      id: _uuid.v4(),
-      tripId: tripId,
-      itemName: itemName,
-      category: category,
-      isPacked: false,
-      assignedTo: assignedTo,
-      assignedToName: assignedToName,
-      addedBy: MockData.currentUser.id,
-      createdAt: DateTime.now(),
-    );
-    state = [...state, newItem];
+    emitDemo();
   }
 
   Future<void> togglePacked(String itemId) async {
-    final client = _client;
-    final itemIndex = state.indexWhere((i) => i.id == itemId);
-    if (itemIndex == -1) return;
+    final previous = items;
+    final item = previous.where((i) => i.id == itemId).firstOrNull;
+    if (item == null) return;
+    final updated = item.copyWith(isPacked: !item.isPacked);
+    setItems([for (final i in previous) i.id == itemId ? updated : i]);
 
-    final currentItem = state[itemIndex];
-    final updatedItem = currentItem.copyWith(isPacked: !currentItem.isPacked);
-
-    // Optimistic UI update
-    state = [
-      for (int i = 0; i < state.length; i++)
-        if (i == itemIndex) updatedItem else state[i],
-    ];
-
-    if (client != null && client.auth.currentUser != null) {
+    if (isCloud) {
       try {
-        await client.from('packing_items').update({
-          'is_packed': updatedItem.isPacked,
-        }).eq('id', itemId);
-      } catch (e) {
-        debugPrint('[PackingNotifier] Error toggling packing item on Supabase: $e');
+        await db.from('packing_items').update({'is_packed': updated.isPacked}).eq('id', itemId);
+      } catch (_) {
+        setItems(previous);
+        rethrow;
       }
+      return;
     }
+    final list = demoItems;
+    final index = list.indexWhere((i) => i.id == itemId);
+    if (index != -1) list[index] = updated;
+  }
+
+  Future<void> assign(String itemId, String? userId) async {
+    final names = ref.read(tripMemberNamesProvider(tripId));
+    final previous = items;
+    final item = previous.where((i) => i.id == itemId).firstOrNull;
+    if (item == null) return;
+    final updated = userId == null
+        ? item.copyWith(clearAssignee: true)
+        : item.copyWith(assignedTo: userId, assignedToName: names[userId]);
+    setItems([for (final i in previous) i.id == itemId ? updated : i]);
+
+    if (isCloud) {
+      try {
+        await db.from('packing_items').update({'assigned_to': userId}).eq('id', itemId);
+      } catch (_) {
+        setItems(previous);
+        rethrow;
+      }
+      return;
+    }
+    final list = demoItems;
+    final index = list.indexWhere((i) => i.id == itemId);
+    if (index != -1) list[index] = updated;
   }
 
   Future<void> removeItem(String itemId) async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
+    final previous = items;
+    setItems(previous.where((i) => i.id != itemId).toList());
+    if (isCloud) {
       try {
-        await client.from('packing_items').delete().eq('id', itemId);
-      } catch (e) {
-        debugPrint('[PackingNotifier] Error removing packing item from Supabase: $e');
+        await db.from('packing_items').delete().eq('id', itemId);
+      } catch (_) {
+        setItems(previous);
+        rethrow;
       }
+      return;
     }
-    state = state.where((i) => i.id != itemId).toList();
+    demoItems.removeWhere((i) => i.id == itemId);
   }
-
-  int get packedCount => state.where((i) => i.isPacked).length;
-  int get totalCount => state.length;
-  double get progress => totalCount == 0 ? 0 : packedCount / totalCount;
 }
 
-final packingProvider = StateNotifierProvider.family<PackingNotifier, List<PackingItemEntity>, String>(
-  (ref, tripId) => PackingNotifier(tripId),
+final packingProvider = StateNotifierProvider.autoDispose
+    .family<PackingNotifier, AsyncValue<List<PackingItemEntity>>, String>(
+  (ref, tripId) => PackingNotifier(ref, tripId),
 );

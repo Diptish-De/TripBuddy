@@ -1,159 +1,127 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/mock_data.dart';
-import '../../../../core/supabase/supabase_config.dart';
+import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/trip_collection_notifier.dart';
+import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../domain/note_entity.dart';
 
 const _uuid = Uuid();
 
-class NotesNotifier extends StateNotifier<List<NoteEntity>> {
-  final String tripId;
+class NotesNotifier extends TripCollectionNotifier<NoteEntity> {
+  NotesNotifier(super.ref, super.tripId);
 
-  NotesNotifier(this.tripId) : super([]) {
-    loadNotes();
-  }
+  @override
+  List<String> get tripTables => const ['notes'];
 
-  SupabaseClient? get _client => SupabaseConfig.client;
+  @override
+  List<NoteEntity> get demoItems => DemoStore.listFor(DemoStore.notes, tripId);
 
-  Future<void> loadNotes() async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      try {
-        final response = await client
-            .from('notes')
-            .select()
-            .eq('trip_id', tripId)
-            .order('is_pinned', ascending: false)
-            .order('created_at', ascending: false);
+  @override
+  String idOf(NoteEntity item) => item.id;
 
-        final notes = (response as List).map((map) {
-          final addedBy = map['created_by'] as String? ?? '';
-          return NoteEntity(
-            id: map['id'] as String,
-            tripId: tripId,
-            title: map['title'] ?? '',
-            content: map['content'] ?? '',
-            isPinned: map['is_pinned'] ?? false,
-            addedBy: addedBy,
-            addedByName: MockData.userNames[addedBy] ?? 'User',
-            createdAt: DateTime.parse(map['created_at'] ?? DateTime.now().toIso8601String()),
-            updatedAt: DateTime.parse(map['created_at'] ?? DateTime.now().toIso8601String()),
-          );
-        }).toList();
+  @override
+  List<NoteEntity> sortItems(List<NoteEntity> items) => [...items]
+    ..sort((a, b) {
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return b.createdAt.compareTo(a.createdAt);
+    });
 
-        state = notes;
-        return;
-      } catch (e) {
-        debugPrint('[NotesNotifier] Error loading notes from Supabase: $e');
-      }
-    }
-
-    state = MockData.getNotes(tripId);
+  @override
+  Future<List<NoteEntity>> fetchCloud() async {
+    final rows = await db.from('notes').select().eq('trip_id', tripId);
+    final names = ref.read(tripMemberNamesProvider(tripId));
+    return rows.map((map) {
+      final addedBy = map['created_by'] as String? ?? '';
+      final created = DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now();
+      return NoteEntity(
+        id: map['id'] as String,
+        tripId: tripId,
+        title: map['title'] as String? ?? '',
+        content: map['content'] as String? ?? '',
+        isPinned: map['is_pinned'] as bool? ?? false,
+        addedBy: addedBy,
+        addedByName: names[addedBy] ?? 'Former member',
+        createdAt: created,
+        updatedAt: created,
+      );
+    }).toList();
   }
 
   Future<void> addNote({required String title, required String content}) async {
-    final client = _client;
-    final currentUserId = client?.auth.currentUser?.id;
-
-    if (client != null && currentUserId != null) {
-      try {
-        await client.from('notes').insert({
-          'trip_id': tripId,
-          'title': title,
-          'content': content,
-          'created_by': currentUserId,
-          'is_pinned': false,
-        });
-
-        await loadNotes();
-        return;
-      } catch (e) {
-        debugPrint('[NotesNotifier] Error adding note to Supabase: $e');
-      }
+    if (isCloud) {
+      await db.from('notes').insert({
+        'trip_id': tripId,
+        'title': title,
+        'content': content,
+        'created_by': currentUserId,
+        'is_pinned': false,
+      });
+      await refresh();
+      return;
     }
-
-    // Local / Demo Mode write
-    final newNote = NoteEntity(
+    demoItems.add(NoteEntity(
       id: _uuid.v4(),
       tripId: tripId,
       title: title,
       content: content,
-      isPinned: false,
-      addedBy: currentUserId ?? MockData.currentUser.id,
-      addedByName: MockData.currentUser.displayName,
+      addedBy: currentUserId,
+      addedByName: DemoStore.currentUserName,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
-    );
-    state = [newNote, ...state];
+    ));
+    emitDemo();
   }
 
-  Future<void> updateNote(String noteId, {String? title, String? content}) async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      try {
-        final updates = <String, dynamic>{};
-        if (title != null) updates['title'] = title;
-        if (content != null) updates['content'] = content;
-
-        if (updates.isNotEmpty) {
-          await client.from('notes').update(updates).eq('id', noteId);
-          await loadNotes();
-          return;
-        }
-      } catch (e) {
-        debugPrint('[NotesNotifier] Error updating note on Supabase: $e');
-      }
+  Future<void> updateNote(String noteId, {required String title, required String content}) async {
+    if (isCloud) {
+      await db.from('notes').update({'title': title, 'content': content}).eq('id', noteId);
+      await refresh();
+      return;
     }
-
-    state = state.map((n) {
-      if (n.id == noteId) {
-        return n.copyWith(
-          title: title ?? n.title,
-          content: content ?? n.content,
-          updatedAt: DateTime.now(),
-        );
-      }
-      return n;
-    }).toList();
+    final list = demoItems;
+    final i = list.indexWhere((n) => n.id == noteId);
+    if (i != -1) list[i] = list[i].copyWith(title: title, content: content, updatedAt: DateTime.now());
+    emitDemo();
   }
 
   Future<void> togglePin(String noteId) async {
-    final client = _client;
-    final note = state.firstWhere((n) => n.id == noteId);
-    final updatedPin = !note.isPinned;
+    final previous = items;
+    final note = previous.where((n) => n.id == noteId).firstOrNull;
+    if (note == null) return;
+    final updated = note.copyWith(isPinned: !note.isPinned);
+    setItems([for (final n in previous) n.id == noteId ? updated : n]);
 
-    // Optimistic update
-    state = state.map((n) {
-      if (n.id == noteId) return n.copyWith(isPinned: updatedPin);
-      return n;
-    }).toList();
-
-    if (client != null && client.auth.currentUser != null) {
+    if (isCloud) {
       try {
-        await client.from('notes').update({
-          'is_pinned': updatedPin,
-        }).eq('id', noteId);
-      } catch (e) {
-        debugPrint('[NotesNotifier] Error toggling pin on Supabase: $e');
+        await db.from('notes').update({'is_pinned': updated.isPinned}).eq('id', noteId);
+      } catch (_) {
+        setItems(previous);
+        rethrow;
       }
+      return;
     }
+    final list = demoItems;
+    final i = list.indexWhere((n) => n.id == noteId);
+    if (i != -1) list[i] = updated;
   }
 
   Future<void> deleteNote(String noteId) async {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
+    final previous = items;
+    setItems(previous.where((n) => n.id != noteId).toList());
+    if (isCloud) {
       try {
-        await client.from('notes').delete().eq('id', noteId);
-      } catch (e) {
-        debugPrint('[NotesNotifier] Error deleting note from Supabase: $e');
+        await db.from('notes').delete().eq('id', noteId);
+      } catch (_) {
+        setItems(previous);
+        rethrow;
       }
+      return;
     }
-    state = state.where((n) => n.id != noteId).toList();
+    demoItems.removeWhere((n) => n.id == noteId);
   }
 }
 
-final notesProvider = StateNotifierProvider.family<NotesNotifier, List<NoteEntity>, String>(
-  (ref, tripId) => NotesNotifier(tripId),
+final notesProvider = StateNotifierProvider.autoDispose
+    .family<NotesNotifier, AsyncValue<List<NoteEntity>>, String>(
+  (ref, tripId) => NotesNotifier(ref, tripId),
 );

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../config/app_config.dart';
 
 class SupabaseConfig {
   SupabaseConfig._();
@@ -8,15 +8,13 @@ class SupabaseConfig {
   static bool _isInitialized = false;
   static bool get isInitialized => _isInitialized;
 
-  static String get url => dotenv.env['SUPABASE_URL']?.trim() ?? '';
-  static String get anonKey => dotenv.env['SUPABASE_ANON_KEY']?.trim() ?? '';
+  // Supplied at build time (see AppConfig); never hard-coded.
+  static String get url => AppConfig.supabaseUrl.trim();
+  static String get anonKey => AppConfig.supabaseAnonKey.trim();
 
   static bool get hasValidCredentials {
-    return url.isNotEmpty &&
-        url.startsWith('https://') &&
-        !url.contains('your_project_url') &&
-        anonKey.isNotEmpty &&
-        !anonKey.contains('your_anon_key');
+    final lower = '$url $anonKey'.toLowerCase();
+    return url.startsWith('https://') && anonKey.isNotEmpty && !lower.contains('your');
   }
 
   static SupabaseClient? get client {
@@ -30,18 +28,14 @@ class SupabaseConfig {
 
   static Future<bool> initialize() async {
     if (!hasValidCredentials) {
-      debugPrint('[SupabaseConfig] Valid Supabase credentials not found in .env. Running in Demo/Local mode.');
+      debugPrint('[SupabaseConfig] No Supabase credentials found. Only demo mode is available.');
       _isInitialized = false;
       return false;
     }
 
     try {
-      await Supabase.initialize(
-        url: url,
-        anonKey: anonKey,
-      );
+      await Supabase.initialize(url: url, anonKey: anonKey);
       _isInitialized = true;
-      debugPrint('[SupabaseConfig] Supabase successfully initialized with URL: $url');
       return true;
     } catch (e) {
       debugPrint('[SupabaseConfig] Failed to initialize Supabase: $e');

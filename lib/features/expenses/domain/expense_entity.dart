@@ -6,10 +6,13 @@ class ExpenseEntity {
   final String title;
   final double amount;
   final String currency;
-  final String category; // 'food' | 'transport' | 'stay' | 'activity' | 'shopping' | 'other'
-  final String splitType; // 'equal' | 'custom' | 'percentage'
+  final String category; // 'food' | 'transport' | 'stay' | 'activity' | 'shopping' | 'other' | 'settlement'
+  final String splitType; // 'equal' | 'settlement'
   final List<ExpenseSplitEntity> splits;
   final DateTime createdAt;
+
+  /// Who logged it (may differ from [paidBy]). Null for older rows.
+  final String? createdBy;
 
   const ExpenseEntity({
     required this.id,
@@ -23,7 +26,22 @@ class ExpenseEntity {
     this.splitType = 'equal',
     this.splits = const [],
     required this.createdAt,
+    this.createdBy,
   });
+
+  bool get isSettlement => category == 'settlement' || splitType == 'settlement';
+
+  /// How much of this expense is [userId]'s share.
+  double shareOf(String userId) {
+    var total = 0.0;
+    for (final s in splits) {
+      if (s.userId == userId) total += s.amount;
+    }
+    return total;
+  }
+
+  /// Positive: [userId] is owed this much from this expense. Negative: they owe.
+  double netFor(String userId) => (paidBy == userId ? amount : 0) - shareOf(userId);
 }
 
 class ExpenseSplitEntity {
