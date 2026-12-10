@@ -106,6 +106,7 @@ jobs:
       - name: Build APK
         run: |
           flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \

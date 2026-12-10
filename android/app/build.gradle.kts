@@ -53,6 +53,17 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            // Real phones are ARM; leaving out emulator (x86) code keeps the APK small.
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            }
+        }
+    }
+
+    // Compress native libraries inside the APK (smaller download for friends).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 }
