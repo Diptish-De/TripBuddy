@@ -17,7 +17,8 @@ val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "com.tripbuddy.trip_buddy"
-    compileSdk = flutter.compileSdkVersion
+    // CameraX (used by the QR scanner) must be compiled against Android 36.
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
