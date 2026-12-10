@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-/// Gradient rounded-square logo with a plane glyph.
+/// The TripBuddy app icon (suitcase buddy on purple).
 class AppLogo extends StatelessWidget {
   final double size;
   const AppLogo({super.key, this.size = 64});
@@ -12,20 +12,10 @@ class AppLogo extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.28),
-        gradient: AppColors.primaryGradient,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryPurple.withValues(alpha: 0.35),
-            blurRadius: size * 0.35,
-            offset: Offset(0, size * 0.12),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(size * 0.22),
+        boxShadow: [BoxShadow(color: const Color(0xFF4437A8), offset: Offset(0, size * 0.06))],
       ),
-      child: Transform.rotate(
-        angle: 0.785398, // 45°
-        child: Icon(Icons.flight_rounded, color: Colors.white, size: size * 0.55),
-      ),
+      child: SvgPicture.asset('assets/branding/logo.svg', width: size, height: size),
     );
   }
 }

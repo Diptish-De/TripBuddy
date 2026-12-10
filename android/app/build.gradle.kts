@@ -31,7 +31,8 @@ android {
 
     defaultConfig {
         applicationId = "com.tripbuddy.trip_buddy"
-        minSdk = flutter.minSdkVersion
+        // The QR scanner (mobile_scanner) needs Android 6.0+.
+        minSdk = 23
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

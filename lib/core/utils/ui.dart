@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../design/tb.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_palette.dart';
-import '../theme/app_typography.dart';
 import 'errors.dart';
 
 /// Shows a short message at the bottom of the screen.
@@ -22,8 +22,14 @@ void showSnack(BuildContext context, String message, {bool error = false, SnackB
               size: 20,
             ),
             const SizedBox(width: 10),
-            Expanded(child: Text(message)),
+            Expanded(child: Text(message, style: TB.t(13.5, color: Colors.white, weight: FontWeight.w600))),
           ],
+        ),
+        backgroundColor: TB.navy,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Colors.white, width: 1.5),
         ),
         duration: Duration(seconds: error ? 4 : 2),
         action: action,
@@ -106,32 +112,49 @@ Future<T?> showAppSheet<T>(
     isScrollControlled: true,
     useSafeArea: true,
     builder: (sheetContext) {
-      final p = sheetContext.palette;
       return Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 9, 20, 26),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
                 child: Container(
-                  width: 40,
+                  width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: p.surfaceHigh,
-                    borderRadius: BorderRadius.circular(4),
+                    color: const Color(0xFFD6D9E1),
+                    borderRadius: BorderRadius.circular(3),
                   ),
                 ),
               ),
-              const SizedBox(height: 18),
-              Text(title, style: AppTypography.headlineMedium.copyWith(color: p.textPrimary)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: Text(title, style: TB.h(21))),
+                  const SizedBox(width: 10),
+                  Material(
+                    color: TB.softGrey,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.of(sheetContext).maybePop(),
+                      child: const SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: Center(child: TbIcon('close', size: 16, color: TB.navy)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               if (subtitle != null) ...[
                 const SizedBox(height: 4),
-                Text(subtitle, style: AppTypography.bodyMedium.copyWith(color: p.textSecondary)),
+                Text(subtitle, style: TB.t(13, color: TB.muted)),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               builder(sheetContext),
             ],
           ),
@@ -149,10 +172,10 @@ class FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 2),
+      padding: const EdgeInsets.only(bottom: 7, left: 1, top: 2),
       child: Text(
         text.toUpperCase(),
-        style: AppTypography.overline.copyWith(color: context.palette.textTertiary),
+        style: TB.label(11, color: const Color(0xFF747E92), spacing: 0.9),
       ),
     );
   }

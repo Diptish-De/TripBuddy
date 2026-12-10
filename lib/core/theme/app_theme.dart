@@ -66,7 +66,7 @@ class AppTheme {
 
     OutlineInputBorder inputBorder(Color color, [double width = 1.2]) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: color, width: width),
         );
 
@@ -134,13 +134,13 @@ class AppTheme {
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: p.isDark ? p.surfaceAlt : Colors.white,
+        fillColor: p.isDark ? p.surfaceAlt : const Color(0xFFFAFBFC),
         border: inputBorder(p.border),
         enabledBorder: inputBorder(p.border),
         focusedBorder: inputBorder(AppColors.primaryPurple, 1.8),
         errorBorder: inputBorder(AppColors.error),
         focusedErrorBorder: inputBorder(AppColors.error, 1.8),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         hintStyle: AppTypography.bodyMedium.copyWith(color: p.textTertiary),
         labelStyle: AppTypography.bodyMedium.copyWith(color: p.textSecondary),
         floatingLabelStyle: AppTypography.labelMedium.copyWith(color: p.brand),
@@ -265,7 +265,7 @@ class AppTheme {
         modalBackgroundColor: sheetColor,
         showDragHandle: false,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
       ),
 

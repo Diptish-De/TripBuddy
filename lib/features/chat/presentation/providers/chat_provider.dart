@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/local_store.dart';
 import '../../../../core/data/trip_collection_notifier.dart';
 import '../../../../core/supabase/supabase_config.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -43,7 +43,7 @@ class ChatNotifier extends StateNotifier<AsyncValue<List<MessageEntity>>> {
 
   Future<void> refresh({bool throwOnError = false}) async {
     if (!isCloud) {
-      state = AsyncData(List.of(DemoStore.listFor(DemoStore.messages, tripId)));
+      state = AsyncData(List.of(LocalStore.listFor(LocalStore.messages, tripId)));
       return;
     }
     try {
@@ -115,7 +115,7 @@ class ChatNotifier extends StateNotifier<AsyncValue<List<MessageEntity>>> {
     state = AsyncData([..._messages, message]);
 
     if (!isCloud) {
-      DemoStore.listFor(DemoStore.messages, tripId).add(message);
+      LocalStore.listFor(LocalStore.messages, tripId).add(message);
       return;
     }
     await _deliver(message);

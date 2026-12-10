@@ -178,6 +178,12 @@ class _ActivityFormState extends ConsumerState<_ActivityForm> {
                   onSelected: (_) => setState(() => _category = c),
                   avatar: Icon(AppColors.getCategoryIcon(c), size: 16, color: AppColors.getCategoryColor(c)),
                   label: Text(categoryLabel(c)),
+                  // Dark text on the pale selected colour so it stays readable.
+                  labelStyle: TextStyle(
+                    color: _category == c ? Color.lerp(AppColors.getCategoryColor(c), Colors.black, 0.35) : p.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  showCheckmark: false,
                   selectedColor: AppColors.getCategoryColor(c).withValues(alpha: p.isDark ? 0.28 : 0.16),
                   side: BorderSide(
                     color: _category == c ? AppColors.getCategoryColor(c) : p.border,

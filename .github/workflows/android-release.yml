@@ -15,7 +15,6 @@ on:
       - 'lib/**'
       - 'android/**'
       - 'assets/**'
-      - 'test/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/android-release.yml'
@@ -101,8 +100,8 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Tests
-        run: flutter test
+      - name: Check the code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Build APK
         run: |

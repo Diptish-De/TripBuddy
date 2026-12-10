@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Native launch screen shown while Flutter starts (Android 11 and older). -->
+<!-- Native launch screen shown while Flutter starts (Android 11 and older):
+     cream background with the TripBuddy logo tile (96dp) centred. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_background" />
     <item>

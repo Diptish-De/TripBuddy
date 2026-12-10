@@ -14,6 +14,9 @@ class ExpenseEntity {
   /// Who logged it (may differ from [paidBy]). Null for older rows.
   final String? createdBy;
 
+  /// Personal spending: only visible to the person who paid, never split.
+  final bool isPersonal;
+
   const ExpenseEntity({
     required this.id,
     required this.tripId,
@@ -27,9 +30,16 @@ class ExpenseEntity {
     this.splits = const [],
     required this.createdAt,
     this.createdBy,
+    this.isPersonal = false,
   });
 
   bool get isSettlement => category == 'settlement' || splitType == 'settlement';
+
+  /// A shared expense that is split between friends (not personal, not a payback).
+  bool get isGroupSpend => !isPersonal && !isSettlement;
+
+  /// How many people share this expense.
+  int get splitCount => splits.where((s) => s.amount > 0).length;
 
   /// How much of this expense is [userId]'s share.
   double shareOf(String userId) {

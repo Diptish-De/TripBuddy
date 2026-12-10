@@ -1,11 +1,11 @@
 {
-    "name": "trip_buddy",
-    "short_name": "trip_buddy",
+    "name": "TripBuddy",
+    "short_name": "TripBuddy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFF9F2",
+    "theme_color": "#6657E8",
+    "description": "Plan trips, split bills and stay in sync with your travel crew.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

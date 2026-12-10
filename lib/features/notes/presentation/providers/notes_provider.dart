@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/local_store.dart';
 import '../../../../core/data/trip_collection_notifier.dart';
 import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../domain/note_entity.dart';
@@ -14,7 +14,7 @@ class NotesNotifier extends TripCollectionNotifier<NoteEntity> {
   List<String> get tripTables => const ['notes'];
 
   @override
-  List<NoteEntity> get demoItems => DemoStore.listFor(DemoStore.notes, tripId);
+  List<NoteEntity> get localItems => LocalStore.listFor(LocalStore.notes, tripId);
 
   @override
   String idOf(NoteEntity item) => item.id;
@@ -59,17 +59,17 @@ class NotesNotifier extends TripCollectionNotifier<NoteEntity> {
       await refresh();
       return;
     }
-    demoItems.add(NoteEntity(
+    localItems.add(NoteEntity(
       id: _uuid.v4(),
       tripId: tripId,
       title: title,
       content: content,
       addedBy: currentUserId,
-      addedByName: DemoStore.currentUserName,
+      addedByName: LocalStore.currentUserName,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     ));
-    emitDemo();
+    emitLocal();
   }
 
   Future<void> updateNote(String noteId, {required String title, required String content}) async {
@@ -78,10 +78,10 @@ class NotesNotifier extends TripCollectionNotifier<NoteEntity> {
       await refresh();
       return;
     }
-    final list = demoItems;
+    final list = localItems;
     final i = list.indexWhere((n) => n.id == noteId);
     if (i != -1) list[i] = list[i].copyWith(title: title, content: content, updatedAt: DateTime.now());
-    emitDemo();
+    emitLocal();
   }
 
   Future<void> togglePin(String noteId) async {
@@ -100,7 +100,7 @@ class NotesNotifier extends TripCollectionNotifier<NoteEntity> {
       }
       return;
     }
-    final list = demoItems;
+    final list = localItems;
     final i = list.indexWhere((n) => n.id == noteId);
     if (i != -1) list[i] = updated;
   }
@@ -117,7 +117,7 @@ class NotesNotifier extends TripCollectionNotifier<NoteEntity> {
       }
       return;
     }
-    demoItems.removeWhere((n) => n.id == noteId);
+    localItems.removeWhere((n) => n.id == noteId);
   }
 }
 

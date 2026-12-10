@@ -12,8 +12,10 @@ syncs live between everyone in the trip.
 1. Open the downloaded file and allow **"Install unknown apps"** when Android asks.
    Play Protect may warn about an unknown developer. Tap **Install anyway**.
 2. Create an account (name, email, password).
-3. Tap **Join trip** and enter the 6-letter code from your friend, or create a
-   trip and tap **Invite** to share it.
+3. Tap **Join trip** and scan your friend's trip QR (or type the 6-letter code),
+   or create a trip and show your QR to friends.
+4. Open **Profile → My UPI QR** and upload a screenshot of your UPI QR, so friends
+   can pay you back.
 
 To update, install the new APK over the old one. Your account and trips stay.
 
@@ -23,14 +25,18 @@ To update, install the new APK over the old one. Your account and trips stay.
 
 ## Features
 
-- **Trips & invites**: create a trip and share a 6-letter code. The invite message includes the download link.
+- **Trips & invites**: create a trip and show its QR code. Friends scan it in the app (or type the 6-letter code). A phone camera without the app opens the download link.
+- **Money, two clear sections**:
+  - *Group expenses*: add a bill, tick who was part of it, and everyone sees their share.
+  - *My expenses*: personal spending that only you can see, plus your share of every group bill.
+  - My total = personal + group share. An optional group budget shows how much is left.
+- **Pay back by UPI**: everyone can add their UPI QR (upload a screenshot or type the UPI ID). Friends who owe you open your QR, or tap *Pay* to open GPay / PhonePe / Paytm with the amount filled in, then mark it paid.
 - **Plan**: day-by-day itinerary with times, places that open in Google Maps, and categories.
-- **Expenses**: add expenses, split them equally between chosen people, see your balance, and settle up in the fewest payments.
-- **Packing**: shared checklist with "who brings what", quick-add suggestions and progress.
-- **Notes & Polls**: pinned notes (hotel details, booking refs) and polls with single or multiple choice.
+- **Packing**: shared checklist with "who brings what" and progress.
+- **Notes & Polls**: pinned notes (hotel details, booking refs) and polls.
 - **Chat**: group chat for the trip.
-- **Demo mode**: try everything offline with sample data, no account needed.
-- Light/dark theme, pull-to-refresh, and a friendly message for every error.
+- **Activity**: what everyone added, with a red dot for new things.
+- Light theme from the Figma design, pull-to-refresh, and a friendly message for every error.
 
 ---
 
@@ -40,7 +46,10 @@ The app needs a free [Supabase](https://supabase.com) project for accounts and s
 
 1. Create a project at **supabase.com → New project** (free tier is fine).
 2. Open **SQL Editor → New query**, paste the whole of [`supabase/setup.sql`](supabase/setup.sql) and **Run**.
-   It contains both files in `supabase/migrations/`, in order.
+   It contains every file in `supabase/migrations/`, in order.
+   Already set up an older version? Run only the newest migration,
+   [`20261211000000_payments_personal_expenses_budget.sql`](supabase/migrations/20261211000000_payments_personal_expenses_budget.sql)
+   (UPI IDs, personal expenses, trip budgets). It is safe to run twice.
 3. **Authentication → Sign In / Providers → Email**: turn **"Confirm email" off**.
    Leave it off. Supabase's free email service only sends a few emails per hour,
    so a group signing up at once would otherwise get stuck waiting for confirmation emails.
@@ -115,14 +124,13 @@ same key. If the files are missing, a local build falls back to the debug key.
 
 ```bash
 flutter analyze
-flutter test                                   # unit + demo-mode UI smoke tests
 flutter run --dart-define-from-file=.env       # on a connected device / emulator
-flutter test tool/generate_icons.dart          # re-render launcher icons + splash logo
 ```
 
-Project layout: `lib/core` holds config, the theme, shared widgets, utilities and
-the demo data store. `lib/features/<feature>` holds `domain` (models/logic) and
-`presentation` (providers, screens, widgets).
+Project layout: `lib/core` holds config, the design kit (`core/design/tb.dart`),
+shared widgets and utilities. `lib/features/<feature>` holds `domain`
+(models/logic) and `presentation` (providers, screens, widgets). The app icon
+artwork is in `assets/branding/`.
 
 ---
 

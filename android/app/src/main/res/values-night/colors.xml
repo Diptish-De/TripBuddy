@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launch_background">#0A0E1A</color>
+    <!-- The app is light-themed only, so the launch screen stays cream in dark mode too. -->
+    <color name="launch_background">#FFF9F2</color>
 </resources>

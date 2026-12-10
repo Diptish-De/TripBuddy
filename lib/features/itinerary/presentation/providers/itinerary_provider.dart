@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/local_store.dart';
 import '../../../../core/data/trip_collection_notifier.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../domain/itinerary_item_entity.dart';
@@ -14,7 +14,7 @@ class ItineraryNotifier extends TripCollectionNotifier<ItineraryItemEntity> {
   List<String> get tripTables => const ['itinerary_items'];
 
   @override
-  List<ItineraryItemEntity> get demoItems => DemoStore.listFor(DemoStore.itinerary, tripId);
+  List<ItineraryItemEntity> get localItems => LocalStore.listFor(LocalStore.itinerary, tripId);
 
   @override
   String idOf(ItineraryItemEntity item) => item.id;
@@ -114,7 +114,7 @@ class ItineraryNotifier extends TripCollectionNotifier<ItineraryItemEntity> {
       return;
     }
 
-    demoItems.add(ItineraryItemEntity(
+    localItems.add(ItineraryItemEntity(
       id: _uuid.v4(),
       tripId: tripId,
       title: title,
@@ -128,7 +128,7 @@ class ItineraryNotifier extends TripCollectionNotifier<ItineraryItemEntity> {
       sortOrder: 0,
       createdAt: DateTime.now(),
     ));
-    emitDemo();
+    emitLocal();
   }
 
   Future<void> updateItem(ItineraryItemEntity updated) async {
@@ -148,10 +148,10 @@ class ItineraryNotifier extends TripCollectionNotifier<ItineraryItemEntity> {
       await refresh();
       return;
     }
-    final list = demoItems;
+    final list = localItems;
     final i = list.indexWhere((e) => e.id == updated.id);
     if (i != -1) list[i] = updated;
-    emitDemo();
+    emitLocal();
   }
 
   Future<void> removeItem(String itemId) async {
@@ -166,7 +166,7 @@ class ItineraryNotifier extends TripCollectionNotifier<ItineraryItemEntity> {
       }
       return;
     }
-    demoItems.removeWhere((i) => i.id == itemId);
+    localItems.removeWhere((i) => i.id == itemId);
   }
 }
 

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>TripBuddy (themed icon)</title>
+  <g transform="translate(512 516) scale(0.86)">
+  <defs>
+    <mask id="face" maskUnits="userSpaceOnUse" x="-400" y="-400" width="800" height="800">
+      <rect x="-400" y="-400" width="800" height="800" fill="#fff"/>
+      <ellipse cx="-62" cy="-6" rx="27" ry="36" fill="#000"/>
+      <ellipse cx="62" cy="-6" rx="27" ry="36" fill="#000"/>
+      <path d="M-44 44Q0 52 44 44Q40 108 0 108Q-40 108-44 44Z" fill="#000" stroke="#000" stroke-width="10" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g fill="#000" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-206 40Q-248 52-258 96" fill="none" stroke-width="30"/>
+    <path d="M206 6Q248-8 262-60" fill="none" stroke-width="30"/>
+    <circle cx="-122" cy="204" r="32" stroke-width="24"/>
+    <circle cx="122" cy="204" r="32" stroke-width="24"/>
+    <path d="M-82-150V-196Q-82-238-40-238H40Q82-238 82-196V-150" fill="none" stroke-width="62"/>
+    <rect x="-210" y="-160" width="420" height="348" rx="80" stroke-width="28" mask="url(#face)"/>
+  </g>
+  </g>
+</svg>

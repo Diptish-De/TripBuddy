@@ -5,17 +5,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../supabase/supabase_config.dart';
 
-/// True when the signed-in user is on the real backend (not demo mode).
-bool isCloudSession(Ref ref) {
-  final auth = ref.read(authProvider);
-  return !auth.isDemo && SupabaseConfig.client?.auth.currentUser != null;
-}
+/// True when the signed-in user is on the real backend.
+bool isCloudSession(Ref ref) => SupabaseConfig.client?.auth.currentUser != null;
 
 /// Base for every list that belongs to one trip (itinerary, expenses, …).
 ///
 /// * Cloud mode: loads from Supabase and listens to realtime changes so that
 ///   edits made by friends show up automatically.
-/// * Demo mode: reads/writes an in-memory list.
+/// * Without a server session (automated checks only): an in-memory list.
 ///
 /// Mutations in subclasses should throw on failure — never silently fall back
 /// to local data — so the UI can tell the user something didn't save.
@@ -40,8 +37,8 @@ abstract class TripCollectionNotifier<T> extends StateNotifier<AsyncValue<List<T
   /// Loads the list from Supabase.
   Future<List<T>> fetchCloud();
 
-  /// The mutable in-memory list used in demo mode.
-  List<T> get demoItems;
+  /// The mutable in-memory list used without a server session.
+  List<T> get localItems;
 
   /// Tables that have a `trip_id` column and feed this list.
   List<String> get tripTables;
@@ -58,7 +55,7 @@ abstract class TripCollectionNotifier<T> extends StateNotifier<AsyncValue<List<T
   /// Reloads data. With [throwOnError] the error is rethrown (for pull-to-refresh).
   Future<void> refresh({bool throwOnError = false}) async {
     if (!isCloud) {
-      emitDemo();
+      emitLocal();
       return;
     }
     final token = ++_loadToken;
@@ -77,9 +74,9 @@ abstract class TripCollectionNotifier<T> extends StateNotifier<AsyncValue<List<T
     }
   }
 
-  void emitDemo() {
+  void emitLocal() {
     if (!mounted) return;
-    state = AsyncData(sortItems(List<T>.of(demoItems)));
+    state = AsyncData(sortItems(List<T>.of(localItems)));
   }
 
   /// Replaces the visible list immediately (optimistic update).

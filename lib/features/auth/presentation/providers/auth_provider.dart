@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import 'package:supabase_flutter/supabase_flutter.dart' as supa show AuthState;
-import '../../../../core/data/demo_store.dart';
 import '../../../../core/supabase/supabase_config.dart';
 import '../../../../core/utils/errors.dart';
 import '../../domain/user_entity.dart';
@@ -14,7 +12,6 @@ enum AuthStatus { initial, authenticated, unauthenticated }
 class AuthState {
   final AuthStatus status;
   final UserEntity? user;
-  final bool isDemo;
   final bool isLoading;
 
   /// Something went wrong (shown in red).
@@ -26,7 +23,6 @@ class AuthState {
   const AuthState({
     this.status = AuthStatus.initial,
     this.user,
-    this.isDemo = false,
     this.isLoading = false,
     this.error,
     this.info,
@@ -36,7 +32,6 @@ class AuthState {
   AuthState copyWith({
     AuthStatus? status,
     UserEntity? user,
-    bool? isDemo,
     bool? isLoading,
     String? error,
     String? info,
@@ -44,7 +39,6 @@ class AuthState {
     return AuthState(
       status: status ?? this.status,
       user: user ?? this.user,
-      isDemo: isDemo ?? this.isDemo,
       isLoading: isLoading ?? this.isLoading,
       error: error,
       info: info,
@@ -53,9 +47,6 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  static const _demoKey = 'is_demo_mode';
-  static const _demoNameKey = 'demo_display_name';
-
   StreamSubscription<supa.AuthState>? _authSubscription;
 
   AuthNotifier() : super(const AuthState()) {
@@ -63,6 +54,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   SupabaseClient? get _client => SupabaseConfig.client;
+
+  static const _notConfigured = "This copy of TripBuddy isn't connected to a server, so accounts can't be used.";
 
   /// Whether real accounts are available in this build.
   bool get cloudAvailable => _client != null;
@@ -72,13 +65,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (client != null) {
       _authSubscription = client.auth.onAuthStateChange.listen(
         (data) {
-          if (state.isDemo || !mounted) return;
+          if (!mounted) return;
           final session = data.session;
           if (session != null) {
+            final previous = state.user;
+            final user = _userFromSupabase(session.user);
             state = AuthState(
               status: AuthStatus.authenticated,
-              user: _userFromSupabase(session.user),
+              // Keep profile-only fields (UPI ID) across token refreshes.
+              user: previous?.id == user.id ? user.copyWith(upiId: previous?.upiId) : user,
             );
+            if (previous?.id != user.id) _loadProfile();
           } else if (data.event == AuthChangeEvent.signedOut) {
             state = const AuthState(status: AuthStatus.unauthenticated);
           }
@@ -106,31 +103,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
   }
 
-  Future<UserEntity> _demoUser(SharedPreferences prefs) async {
-    final name = prefs.getString(_demoNameKey) ?? 'Alex';
-    DemoStore.currentUserName = name;
-    return UserEntity(
-      id: DemoStore.currentUserId,
-      displayName: name,
-      email: 'demo@tripbuddy.app',
-      createdAt: DateTime.now(),
-    );
-  }
-
   Future<void> _restore() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_demoKey) ?? false) {
-        final user = await _demoUser(prefs);
-        if (!mounted) return;
-        state = AuthState(status: AuthStatus.authenticated, user: user, isDemo: true);
-        return;
-      }
-
       final session = _client?.auth.currentSession;
       if (!mounted) return;
       if (session != null) {
         state = AuthState(status: AuthStatus.authenticated, user: _userFromSupabase(session.user));
+        _loadProfile();
       } else {
         state = const AuthState(status: AuthStatus.unauthenticated);
       }
@@ -143,7 +122,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> login(String email, String password) async {
     final client = _client;
     if (client == null) {
-      state = state.copyWith(error: 'Accounts are not set up in this version of the app. Try the demo instead.');
+      state = state.copyWith(error: _notConfigured);
       return false;
     }
     state = state.copyWith(isLoading: true);
@@ -155,9 +134,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         state = state.copyWith(isLoading: false, error: 'Sign in failed. Please try again.');
         return false;
       }
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_demoKey, false);
       state = AuthState(status: AuthStatus.authenticated, user: _userFromSupabase(user));
+      _loadProfile();
       return true;
     } catch (e) {
       state = state.copyWith(isLoading: false, error: friendlyError(e));
@@ -168,7 +146,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> signUp(String name, String email, String password) async {
     final client = _client;
     if (client == null) {
-      state = state.copyWith(error: 'Accounts are not set up in this version of the app. Try the demo instead.');
+      state = state.copyWith(error: _notConfigured);
       return false;
     }
     state = state.copyWith(isLoading: true);
@@ -196,9 +174,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return false;
       }
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_demoKey, false);
-
       if (response.session == null) {
         state = state.copyWith(
           isLoading: false,
@@ -215,33 +190,30 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> continueAsDemo() async {
-    state = state.copyWith(isLoading: true);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_demoKey, true);
-    DemoStore.reset();
-    final user = await _demoUser(prefs);
-    if (!mounted) return;
-    state = AuthState(status: AuthStatus.authenticated, user: user, isDemo: true);
-  }
-
   Future<void> logout() async {
-    final wasDemo = state.isDemo;
     state = state.copyWith(isLoading: true);
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_demoKey, false);
-
-    if (wasDemo) {
-      DemoStore.reset();
-    } else {
-      try {
-        await _client?.auth.signOut();
-      } catch (e) {
-        debugPrint('[AuthNotifier] signOut error: $e');
-      }
+    try {
+      await _client?.auth.signOut();
+    } catch (e) {
+      debugPrint('[AuthNotifier] signOut error: $e');
     }
     if (mounted) state = const AuthState(status: AuthStatus.unauthenticated);
+  }
+
+  /// Reads profile-only fields (the UPI ID) for the signed-in user.
+  Future<void> _loadProfile() async {
+    final client = _client;
+    final uid = state.user?.id;
+    if (client == null || uid == null) return;
+    try {
+      final row = await client.from('profiles').select().eq('id', uid).maybeSingle();
+      final current = state.user;
+      if (!mounted || row == null || current == null || current.id != uid) return;
+      final upi = (row['upi_id'] as String?)?.trim();
+      state = state.copyWith(user: current.copyWith(upiId: upi ?? ''));
+    } catch (e) {
+      debugPrint('[AuthNotifier] load profile: $e');
+    }
   }
 
   /// Updates the display name. Throws on failure.
@@ -249,17 +221,35 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final current = state.user;
     if (current == null) return;
 
-    if (state.isDemo) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_demoNameKey, name);
-      DemoStore.currentUserName = name;
-    } else {
-      final client = _client;
-      if (client == null) throw const AppException('Not connected.');
-      await client.auth.updateUser(UserAttributes(data: {'full_name': name, 'name': name}));
-      await client.from('profiles').update({'display_name': name}).eq('id', current.id);
-    }
+    final client = _client;
+    if (client == null) throw const AppException('Not connected.');
+    await client.auth.updateUser(UserAttributes(data: {'full_name': name, 'name': name}));
+    await client.from('profiles').update({'display_name': name}).eq('id', current.id);
     if (mounted) state = state.copyWith(user: current.copyWith(displayName: name));
+  }
+
+  /// Saves (or clears, with null) the UPI ID friends use to pay you. Throws on failure.
+  Future<void> updateUpiId(String? upiId) async {
+    final current = state.user;
+    final client = _client;
+    if (current == null || client == null) throw const AppException('Please sign in first.');
+    final value = upiId?.trim();
+    try {
+      final updated = await client
+          .from('profiles')
+          .update({'upi_id': (value == null || value.isEmpty) ? null : value})
+          .eq('id', current.id)
+          .select('id');
+      if (updated.isEmpty) throw const AppException("Couldn't save your UPI ID. Please try again.");
+    } on PostgrestException catch (e) {
+      // 42703: column missing — the database update hasn't been run yet.
+      if (e.code == '42703' || e.code == 'PGRST204') {
+        throw const AppException('Payments are not switched on for this server yet.');
+      }
+      if (e.code == '23514') throw const AppException("That doesn't look like a UPI ID (e.g. name@okaxis).");
+      rethrow;
+    }
+    if (mounted) state = state.copyWith(user: current.copyWith(upiId: value ?? ''));
   }
 
   void clearMessages() {
@@ -283,8 +273,4 @@ final currentUserProvider = Provider<UserEntity?>((ref) {
 
 final currentUserIdProvider = Provider<String>((ref) {
   return ref.watch(authProvider.select((s) => s.user?.id)) ?? '';
-});
-
-final isDemoModeProvider = Provider<bool>((ref) {
-  return ref.watch(authProvider).isDemo;
 });

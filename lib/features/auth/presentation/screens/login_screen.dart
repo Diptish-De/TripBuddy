@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/design/tb.dart';
 import '../../../../core/supabase/supabase_config.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_palette.dart';
-import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/validators.dart';
-import '../../../../core/widgets/gradient_button.dart';
 import '../../../../core/widgets/illustrations.dart';
-import '../../../../core/widgets/playful.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -63,247 +60,207 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
-    final p = context.palette;
-    final cloud = SupabaseConfig.client != null;
+    final configured = SupabaseConfig.client != null;
 
     return Scaffold(
-      body: DottedBackground(
-          child: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: SizedBox(
-                          width: 132,
-                          height: 120,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: 104,
-                                height: 104,
-                                decoration: BoxDecoration(
-                                  color: AppColors.sun,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: p.ink, width: 2),
-                                ),
+      backgroundColor: TB.bg,
+      body: TbDotted(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: SizedBox(
+                        width: 132,
+                        height: 120,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Container(
+                              width: 104,
+                              height: 104,
+                              decoration: BoxDecoration(
+                                color: TB.sun,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: TB.ink, width: 2),
                               ),
-                              const SuitcaseBuddy(size: 110),
-                            ],
-                          ),
-                        ),
-                      ).animate().scale(
-                            begin: const Offset(0.8, 0.8),
-                            duration: 400.ms,
-                            curve: Curves.easeOutBack,
-                          ),
-                      const SizedBox(height: 14),
-                      const Center(child: Eyebrow('Your trip crew app')),
-                      const SizedBox(height: 4),
-                      Text(
-                        'TripBuddy',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.displaySmall.copyWith(
-                          color: p.textPrimary,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Plan trips, split bills and stay in sync\nwith your travel crew.',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.bodyMedium.copyWith(color: p.textSecondary),
-                      ),
-                      const SizedBox(height: 32),
-
-                      if (!cloud)
-                        const _Banner(
-                          icon: Icons.cloud_off_rounded,
-                          color: AppColors.warning,
-                          text: 'Accounts are not configured in this build. You can still explore the demo.',
-                        )
-                      else
-                        PlayCard(
-                          padding: const EdgeInsets.all(18),
-                          radius: 22,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                        // Sign in / Create account toggle
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('Sign in')),
-                            ButtonSegment(value: true, label: Text('Create account')),
+                            ),
+                            const SuitcaseBuddy(size: 110),
                           ],
-                          selected: {_isSignUp},
-                          showSelectedIcon: false,
-                          onSelectionChanged: (s) => _toggleMode(s.first),
-                          style: const ButtonStyle(
-                            visualDensity: VisualDensity(vertical: 1),
-                          ),
                         ),
-                        const SizedBox(height: 20),
-                        Form(
-                          key: _formKey,
-                          child: AutofillGroup(
-                            child: Column(
-                              children: [
-                                AnimatedSize(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOut,
-                                  child: _isSignUp
-                                      ? Padding(
-                                          padding: const EdgeInsets.only(bottom: 14),
-                                          child: TextFormField(
-                                            controller: _nameController,
-                                            validator: Validators.displayName,
-                                            textCapitalization: TextCapitalization.words,
-                                            textInputAction: TextInputAction.next,
-                                            autofillHints: const [AutofillHints.name],
-                                            decoration: const InputDecoration(
-                                              labelText: 'Your name',
-                                              hintText: 'What should friends call you?',
-                                              prefixIcon: Icon(Icons.person_outline_rounded),
-                                            ),
+                      ),
+                    ).animate().scale(begin: const Offset(0.8, 0.8), duration: 400.ms, curve: Curves.easeOutBack),
+                    const SizedBox(height: 14),
+                    Text(
+                      'YOUR TRIP CREW APP',
+                      textAlign: TextAlign.center,
+                      style: TB.label(11.5, color: TB.eyebrow, spacing: 1.4),
+                    ),
+                    const SizedBox(height: 4),
+                    Text.rich(
+                      const TextSpan(children: [
+                        TextSpan(text: 'Trip'),
+                        TextSpan(text: 'Buddy', style: TextStyle(color: TB.blue)),
+                      ]),
+                      textAlign: TextAlign.center,
+                      style: TB.h(34),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Plan trips, split bills and pay each other back\nby UPI with your travel crew.',
+                      textAlign: TextAlign.center,
+                      style: TB.t(14, color: TB.muted),
+                    ),
+                    const SizedBox(height: 28),
+                    if (!configured)
+                      const _Banner(
+                        error: true,
+                        text: "This copy of TripBuddy isn't connected to a server, so you can't sign in. "
+                            'Please download the latest version from the link your friend shared.',
+                      )
+                    else
+                      TbCard(
+                        radius: 22,
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TbScopeSwitch<bool>(
+                              options: const [(false, 'Sign in', 'user'), (true, 'Create account', 'plus')],
+                              selected: _isSignUp,
+                              onChanged: _toggleMode,
+                            ),
+                            const SizedBox(height: 18),
+                            Form(
+                              key: _formKey,
+                              child: AutofillGroup(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    AnimatedSize(
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOut,
+                                      child: _isSignUp
+                                          ? Padding(
+                                              padding: const EdgeInsets.only(bottom: 14),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                children: [
+                                                  Text('Your name', style: TB.label(11, color: TB.muted, spacing: 0.6)),
+                                                  const SizedBox(height: 7),
+                                                  TextFormField(
+                                                    controller: _nameController,
+                                                    validator: Validators.displayName,
+                                                    textCapitalization: TextCapitalization.words,
+                                                    textInputAction: TextInputAction.next,
+                                                    autofillHints: const [AutofillHints.name],
+                                                    decoration: const InputDecoration(
+                                                      hintText: 'What should friends call you?',
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            )
+                                          : const SizedBox(width: double.infinity),
+                                    ),
+                                    Text('Email', style: TB.label(11, color: TB.muted, spacing: 0.6)),
+                                    const SizedBox(height: 7),
+                                    TextFormField(
+                                      controller: _emailController,
+                                      validator: Validators.email,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      autocorrect: false,
+                                      autofillHints: const [AutofillHints.email],
+                                      decoration: const InputDecoration(hintText: 'you@example.com'),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Text('Password', style: TB.label(11, color: TB.muted, spacing: 0.6)),
+                                    const SizedBox(height: 7),
+                                    TextFormField(
+                                      controller: _passwordController,
+                                      validator: Validators.password,
+                                      obscureText: _obscurePassword,
+                                      textInputAction: TextInputAction.done,
+                                      autofillHints: [_isSignUp ? AutofillHints.newPassword : AutofillHints.password],
+                                      onFieldSubmitted: (_) => _submit(),
+                                      decoration: InputDecoration(
+                                        hintText: _isSignUp ? 'At least 6 characters' : 'Your password',
+                                        suffixIcon: IconButton(
+                                          tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+                                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                                          icon: Icon(
+                                            _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                            color: TB.faint,
                                           ),
-                                        )
-                                      : const SizedBox(width: double.infinity),
-                                ),
-                                TextFormField(
-                                  controller: _emailController,
-                                  validator: Validators.email,
-                                  keyboardType: TextInputType.emailAddress,
-                                  textInputAction: TextInputAction.next,
-                                  autocorrect: false,
-                                  autofillHints: const [AutofillHints.email],
-                                  decoration: const InputDecoration(
-                                    labelText: 'Email',
-                                    hintText: 'you@example.com',
-                                    prefixIcon: Icon(Icons.alternate_email_rounded),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                TextFormField(
-                                  controller: _passwordController,
-                                  validator: Validators.password,
-                                  obscureText: _obscurePassword,
-                                  textInputAction: TextInputAction.done,
-                                  autofillHints: [_isSignUp ? AutofillHints.newPassword : AutofillHints.password],
-                                  onFieldSubmitted: (_) => _submit(),
-                                  decoration: InputDecoration(
-                                    labelText: 'Password',
-                                    hintText: _isSignUp ? 'At least 6 characters' : null,
-                                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                                    suffixIcon: IconButton(
-                                      tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-                                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_off_outlined
-                                            : Icons.visibility_outlined,
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                        if (authState.error != null) ...[
-                          const SizedBox(height: 16),
-                          _Banner(
-                            icon: Icons.error_outline_rounded,
-                            color: AppColors.error,
-                            text: authState.error!,
-                          ),
-                        ],
-                        if (authState.info != null) ...[
-                          const SizedBox(height: 16),
-                          _Banner(
-                            icon: Icons.mark_email_read_outlined,
-                            color: AppColors.success,
-                            text: authState.info!,
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        GradientButton(
-                          text: _isSignUp ? 'Create account' : 'Sign in',
-                          icon: _isSignUp ? Icons.rocket_launch_rounded : Icons.arrow_forward_rounded,
-                          onPressed: _submit,
-                          isLoading: authState.isLoading,
-                        ),
+                            if (authState.error != null) ...[
+                              const SizedBox(height: 16),
+                              _Banner(error: true, text: authState.error!),
                             ],
-                          ),
-                        ),
-
-                      const SizedBox(height: 28),
-                      Row(
-                        children: [
-                          Expanded(child: Divider(color: p.border)),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Text(
-                              'just looking?',
-                              style: AppTypography.caption.copyWith(color: p.textTertiary),
+                            if (authState.info != null) ...[
+                              const SizedBox(height: 16),
+                              _Banner(error: false, text: authState.info!),
+                            ],
+                            const SizedBox(height: 22),
+                            TbPrimaryButton(
+                              label: _isSignUp ? 'Create account' : 'Sign in',
+                              icon: _isSignUp ? 'plus' : 'arrow',
+                              onPressed: _submit,
+                              loading: authState.isLoading,
                             ),
-                          ),
-                          Expanded(child: Divider(color: p.border)),
-                        ],
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: authState.isLoading
-                            ? null
-                            : () => ref.read(authProvider.notifier).continueAsDemo(),
-                        icon: Icon(Icons.explore_outlined, color: p.brand),
-                        label: const Text('Explore the demo'),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Sample trip with fake data — nothing is saved or shared.',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.caption.copyWith(color: p.textTertiary),
-                      ),
-                    ],
-                  ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Your trips, expenses and UPI ID are only shared with people in your trips.',
+                      textAlign: TextAlign.center,
+                      style: TB.t(12, color: TB.faint),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
+        ),
       ),
     );
   }
 }
 
 class _Banner extends StatelessWidget {
-  final IconData icon;
-  final Color color;
+  final bool error;
   final String text;
-  const _Banner({required this.icon, required this.color, required this.text});
+  const _Banner({required this.error, required this.text});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
+    final color = error ? TB.red : TB.green;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: p.isDark ? 0.14 : 0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 20),
+          Icon(error ? Icons.error_outline_rounded : Icons.mark_email_read_outlined, color: color, size: 20),
           const SizedBox(width: 10),
-          Expanded(
-            child: Text(text, style: AppTypography.bodySmall.copyWith(color: p.textPrimary)),
-          ),
+          Expanded(child: Text(text, style: TB.t(13, height: 1.4))),
         ],
       ),
     ).animate().fadeIn(duration: 200.ms).slideY(begin: -0.1, end: 0);

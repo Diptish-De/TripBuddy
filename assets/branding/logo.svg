@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>TripBuddy</title>
+  <defs><clipPath id="tile"><rect width="1024" height="1024" rx="225"/></clipPath></defs>
+  <g clip-path="url(#tile)">
+  <rect width="1024" height="1024" fill="#6657E8"/>
+  <circle cx="512" cy="520" r="400" fill="#7466EE"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M226 214l14 32 32 14-32 14-14 32-14-32-32-14 32-14z" fill="#FFF4A8"/>
+    <g transform="translate(806 214) rotate(-18)">
+      <path d="M-58-34L62 0-58 34-38 0Z" fill="#FFFFFF" stroke="#353149" stroke-width="12"/>
+      <path d="M-38 0H62" stroke="#353149" stroke-width="10"/>
+    </g>
+    <circle cx="842" cy="806" r="16" fill="#FFF4A8"/>
+  </g>
+  <g transform="translate(512 520) scale(1.16)">
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="0" cy="262" rx="168" ry="24" fill="#4739AE" opacity=".55"/>
+    <!-- arms -->
+    <path d="M-206 40Q-248 52-258 96" fill="none" stroke="#353149" stroke-width="30"/>
+    <path d="M206 6Q248-8 262-60" fill="none" stroke="#353149" stroke-width="30"/>
+    <!-- wheels -->
+    <circle cx="-122" cy="204" r="32" fill="#FF8068" stroke="#353149" stroke-width="24"/>
+    <circle cx="122" cy="204" r="32" fill="#FF8068" stroke="#353149" stroke-width="24"/>
+    <!-- handle -->
+    <path d="M-82-150V-196Q-82-238-40-238H40Q82-238 82-196V-150" fill="none" stroke="#353149" stroke-width="62"/>
+    <path d="M-82-166V-196Q-82-238-40-238H40Q82-238 82-196V-166" fill="none" stroke="#FF8068" stroke-width="24"/>
+    <!-- body -->
+    <rect x="-210" y="-160" width="420" height="348" rx="80" fill="#FFD166"/>
+    <path d="M-148-150V178M148-150V178" stroke="#F5B544" stroke-width="28" stroke-linecap="butt"/>
+    <rect x="-210" y="-160" width="420" height="348" rx="80" fill="none" stroke="#353149" stroke-width="28"/>
+    <!-- face -->
+    <ellipse cx="-104" cy="56" rx="26" ry="16" fill="#FF8068" opacity=".85"/>
+    <ellipse cx="104" cy="56" rx="26" ry="16" fill="#FF8068" opacity=".85"/>
+    <ellipse cx="-62" cy="-6" rx="27" ry="36" fill="#353149"/>
+    <ellipse cx="62" cy="-6" rx="27" ry="36" fill="#353149"/>
+    <circle cx="-53" cy="-19" r="10" fill="#FFFFFF"/>
+    <circle cx="71" cy="-19" r="10" fill="#FFFFFF"/>
+    <path d="M-44 44Q0 52 44 44Q40 108 0 108Q-40 108-44 44Z" fill="#353149" stroke="#353149" stroke-width="10"/>
+    <path d="M-24 96Q0 74 24 96Q14 106 0 106Q-14 106-24 96Z" fill="#FF8068"/>
+  </g>
+  </g>
+  </g>
+</svg>

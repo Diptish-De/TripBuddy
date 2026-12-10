@@ -16,6 +16,8 @@ class BalanceCalculator {
   static Map<String, double> netBalances(List<ExpenseEntity> expenses) {
     final Map<String, double> net = {};
     for (final expense in expenses) {
+      // Personal spending never involves anyone else.
+      if (expense.isPersonal) continue;
       net[expense.paidBy] = (net[expense.paidBy] ?? 0) + expense.amount;
       for (final split in expense.splits) {
         net[split.userId] = (net[split.userId] ?? 0) - split.amount;

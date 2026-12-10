@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/local_store.dart';
 import '../../../../core/data/trip_collection_notifier.dart';
 import '../../../../core/utils/errors.dart';
 import '../../../trips/presentation/providers/trip_provider.dart';
@@ -18,7 +18,7 @@ class VotingNotifier extends TripCollectionNotifier<PollEntity> {
   List<String> get childTables => const ['poll_options', 'poll_votes'];
 
   @override
-  List<PollEntity> get demoItems => DemoStore.listFor(DemoStore.polls, tripId);
+  List<PollEntity> get localItems => LocalStore.listFor(LocalStore.polls, tripId);
 
   @override
   String idOf(PollEntity item) => item.id;
@@ -108,20 +108,20 @@ class VotingNotifier extends TripCollectionNotifier<PollEntity> {
     }
 
     final pollId = _uuid.v4();
-    demoItems.add(PollEntity(
+    localItems.add(PollEntity(
       id: pollId,
       tripId: tripId,
       question: question,
       allowMultiple: allowMultiple,
       createdBy: currentUserId,
-      createdByName: DemoStore.currentUserName,
+      createdByName: LocalStore.currentUserName,
       createdAt: DateTime.now(),
       options: [
         for (var i = 0; i < clean.length; i++)
           PollOptionEntity(id: _uuid.v4(), pollId: pollId, optionText: clean[i], sortOrder: i),
       ],
     ));
-    emitDemo();
+    emitLocal();
   }
 
   /// Tapping an option you voted for removes your vote; otherwise it votes
@@ -136,7 +136,7 @@ class VotingNotifier extends TripCollectionNotifier<PollEntity> {
 
     // Decide from the state *before* the optimistic update.
     final removing = option.hasVoted(uid);
-    final myName = ref.read(tripMemberNamesProvider(tripId))[uid] ?? DemoStore.currentUserName;
+    final myName = ref.read(tripMemberNamesProvider(tripId))[uid] ?? LocalStore.currentUserName;
 
     final updatedPoll = poll.copyWith(
       options: poll.options.map((o) {
@@ -175,7 +175,7 @@ class VotingNotifier extends TripCollectionNotifier<PollEntity> {
       }
       return;
     }
-    final list = demoItems;
+    final list = localItems;
     final i = list.indexWhere((p) => p.id == pollId);
     if (i != -1) list[i] = updatedPoll;
   }
@@ -193,7 +193,7 @@ class VotingNotifier extends TripCollectionNotifier<PollEntity> {
       }
       return;
     }
-    final list = demoItems;
+    final list = localItems;
     final i = list.indexWhere((p) => p.id == pollId);
     if (i != -1) list[i] = list[i].copyWith(isActive: active);
   }
@@ -211,7 +211,7 @@ class VotingNotifier extends TripCollectionNotifier<PollEntity> {
       }
       return;
     }
-    demoItems.removeWhere((p) => p.id == pollId);
+    localItems.removeWhere((p) => p.id == pollId);
   }
 }
 

@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/local_store.dart';
 import '../../../../core/supabase/supabase_config.dart';
 import '../../../../core/utils/errors.dart';
 import '../../../../core/utils/formatters.dart';
@@ -15,7 +15,7 @@ import '../../../auth/presentation/providers/auth_provider.dart';
 const _uuid = Uuid();
 
 class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
-  TripsNotifier(this._ref, {required this.userId, required this.isDemo})
+  TripsNotifier(this._ref, {required this.userId})
       : super(const AsyncLoading()) {
     refresh();
     if (_isCloud) {
@@ -26,7 +26,6 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
 
   final Ref _ref;
   final String? userId;
-  final bool isDemo;
 
   RealtimeChannel? _channel;
   Timer? _debounce;
@@ -35,7 +34,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
   SupabaseClient get _db => SupabaseConfig.client!;
 
   bool get _isCloud =>
-      !isDemo && userId != null && SupabaseConfig.client?.auth.currentUser != null;
+      userId != null && SupabaseConfig.client?.auth.currentUser != null;
 
   List<TripEntity> get trips => state.valueOrNull ?? const [];
 
@@ -48,7 +47,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       return;
     }
     if (!_isCloud) {
-      state = AsyncData(_sorted(DemoStore.tripsForCurrentUser()));
+      state = AsyncData(_sorted(LocalStore.tripsForCurrentUser()));
       return;
     }
 
@@ -65,7 +64,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
           ? const <Map<String, dynamic>>[]
           : await _db
               .from('profiles')
-              .select('id, display_name, email, avatar_url, created_at')
+              .select()
               .inFilter('id', memberIds.toList());
       final profileById = {for (final p in profiles) p['id'] as String: p};
 
@@ -102,6 +101,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
           email: (p?['email'] as String?) ?? '',
           avatarUrl: p?['avatar_url'] as String?,
           createdAt: DateTime.tryParse(p?['created_at'] as String? ?? '') ?? DateTime.now(),
+          upiId: (p?['upi_id'] as String?)?.trim(),
         ),
       );
     }).toList()
@@ -119,6 +119,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       createdBy: map['created_by'] as String? ?? '',
       createdAt: DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
       members: members,
+      budget: (map['budget'] as num?)?.toDouble(),
     );
   }
 
@@ -152,6 +153,16 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
           schema: 'public',
           table: 'trips',
           callback: (_) => _scheduleRefresh(),
+        )
+        // A trip-mate changed their name or UPI ID.
+        ..onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'profiles',
+          callback: (p) {
+            final id = p.newRecord['id']?.toString();
+            if (id == null || trips.any((t) => t.members.any((m) => m.userId == id))) _scheduleRefresh();
+          },
         )
         ..onPostgresChanges(
           event: PostgresChangeEvent.delete,
@@ -195,6 +206,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
     String? description,
     required DateTime startDate,
     required DateTime endDate,
+    double? budget,
   }) async {
     final uid = userId;
     if (uid == null) throw const AppException('Please sign in first.');
@@ -218,8 +230,16 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
           rethrow;
         }
       }
+      final newId = created!['id'] as String;
+      if (budget != null && budget > 0) {
+        try {
+          await _db.from('trips').update({'budget': budget}).eq('id', newId);
+        } catch (e) {
+          debugPrint('[TripsNotifier] budget not saved: $e');
+        }
+      }
       await refresh(throwOnError: true);
-      return _byId(created!['id'] as String);
+      return _byId(newId);
     }
 
     final tripId = 'trip-${_uuid.v4()}';
@@ -233,6 +253,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       inviteCode: generateInviteCode(),
       createdBy: uid,
       createdAt: DateTime.now(),
+      budget: budget,
       members: [
         TripMemberEntity(
           id: _uuid.v4(),
@@ -240,11 +261,11 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
           userId: uid,
           role: 'admin',
           joinedAt: DateTime.now(),
-          user: DemoStore.userEntity(uid),
+          user: LocalStore.userEntity(uid),
         ),
       ],
     );
-    DemoStore.trips.add(trip);
+    LocalStore.trips.add(trip);
     await refresh();
     return _byId(tripId);
   }
@@ -261,14 +282,13 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       return _byId(tripId);
     }
 
-    DemoStore.ensureSeeded();
-    final index = DemoStore.trips.indexWhere((t) => t.inviteCode.toUpperCase() == cleanCode);
+    final index = LocalStore.trips.indexWhere((t) => t.inviteCode.toUpperCase() == cleanCode);
     if (index == -1) {
       throw const AppException('No trip found with that code. Double-check it with your friend.');
     }
-    final trip = DemoStore.trips[index];
+    final trip = LocalStore.trips[index];
     if (!trip.members.any((m) => m.userId == uid)) {
-      DemoStore.trips[index] = trip.copyWith(members: [
+      LocalStore.trips[index] = trip.copyWith(members: [
         ...trip.members,
         TripMemberEntity(
           id: _uuid.v4(),
@@ -276,7 +296,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
           userId: uid,
           role: 'member',
           joinedAt: DateTime.now(),
-          user: DemoStore.userEntity(uid),
+          user: LocalStore.userEntity(uid),
         ),
       ]);
     }
@@ -291,28 +311,40 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
     String? description,
     required DateTime startDate,
     required DateTime endDate,
+    double? budget,
+    bool budgetChanged = false,
   }) async {
     if (_isCloud) {
-      final updated = await _db
-          .from('trips')
-          .update({
-            'name': name,
-            'destination': destination,
-            'description': description,
-            'start_date': AppFormatters.dbDate(startDate),
-            'end_date': AppFormatters.dbDate(endDate),
-          })
-          .eq('id', tripId)
-          .select('id');
+      final List<Map<String, dynamic>> updated;
+      try {
+        updated = await _db
+            .from('trips')
+            .update({
+              'name': name,
+              'destination': destination,
+              'description': description,
+              'start_date': AppFormatters.dbDate(startDate),
+              'end_date': AppFormatters.dbDate(endDate),
+              // Only sent when edited, so older databases keep working.
+              if (budgetChanged) 'budget': (budget != null && budget > 0) ? budget : null,
+            })
+            .eq('id', tripId)
+            .select('id');
+      } on PostgrestException catch (e) {
+        if (budgetChanged && (e.code == '42703' || e.code == 'PGRST204')) {
+          throw const AppException('Budgets are not switched on for this server yet.');
+        }
+        rethrow;
+      }
       if (updated.isEmpty) throw const AppException('Only trip admins can edit the trip.');
       await refresh(throwOnError: true);
       return;
     }
 
-    final index = DemoStore.trips.indexWhere((t) => t.id == tripId);
+    final index = LocalStore.trips.indexWhere((t) => t.id == tripId);
     if (index != -1) {
-      final old = DemoStore.trips[index];
-      DemoStore.trips[index] = TripEntity(
+      final old = LocalStore.trips[index];
+      LocalStore.trips[index] = TripEntity(
         id: old.id,
         name: name,
         description: description,
@@ -323,6 +355,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
         createdBy: old.createdBy,
         createdAt: old.createdAt,
         members: old.members,
+        budget: budgetChanged ? budget : old.budget,
       );
     }
     await refresh();
@@ -342,10 +375,10 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       await refresh(throwOnError: true);
       return;
     }
-    final index = DemoStore.trips.indexWhere((t) => t.id == tripId);
+    final index = LocalStore.trips.indexWhere((t) => t.id == tripId);
     if (index != -1) {
-      final trip = DemoStore.trips[index];
-      DemoStore.trips[index] =
+      final trip = LocalStore.trips[index];
+      LocalStore.trips[index] =
           trip.copyWith(members: trip.members.where((m) => m.userId != memberUserId).toList());
     }
     await refresh();
@@ -358,7 +391,7 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       await refresh(throwOnError: true);
       return;
     }
-    DemoStore.trips.removeWhere((t) => t.id == tripId);
+    LocalStore.trips.removeWhere((t) => t.id == tripId);
     await refresh();
   }
 
@@ -379,10 +412,9 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
 }
 
 final tripsProvider = StateNotifierProvider<TripsNotifier, AsyncValue<List<TripEntity>>>((ref) {
-  // Rebuild (and reload) whenever a different user signs in or demo mode toggles.
+  // Rebuild (and reload) whenever a different user signs in.
   final userId = ref.watch(authProvider.select((s) => s.user?.id));
-  final isDemo = ref.watch(authProvider.select((s) => s.isDemo));
-  return TripsNotifier(ref, userId: userId, isDemo: isDemo);
+  return TripsNotifier(ref, userId: userId);
 });
 
 final tripByIdProvider = Provider.family<TripEntity?, String>((ref, tripId) {

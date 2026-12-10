@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/local_store.dart';
 import '../../../../core/data/trip_collection_notifier.dart';
 import '../../../../core/utils/errors.dart';
 import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../domain/balance_calculator.dart';
 import '../../domain/expense_entity.dart';
+import '../../domain/money_summary.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 
 const _uuid = Uuid();
 
@@ -19,7 +22,7 @@ class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
   List<String> get childTables => const ['expense_splits'];
 
   @override
-  List<ExpenseEntity> get demoItems => DemoStore.listFor(DemoStore.expenses, tripId);
+  List<ExpenseEntity> get localItems => LocalStore.listFor(LocalStore.expenses, tripId);
 
   @override
   String idOf(ExpenseEntity item) => item.id;
@@ -63,6 +66,7 @@ class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
         }).toList(),
         createdAt: DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
         createdBy: map['created_by'] as String?,
+        isPersonal: map['is_personal'] == true,
       );
     }).toList();
   }
@@ -74,6 +78,7 @@ class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
     required String paidBy,
     required List<String> splitAmong,
     String splitType = 'equal',
+    bool isPersonal = false,
   }) async {
     if (amount <= 0) throw const AppException('Enter an amount greater than zero.');
     if (splitAmong.isEmpty) throw const AppException('Pick at least one person to split with.');
@@ -82,19 +87,29 @@ class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
     final roundedAmount = (amount * 100).round() / 100;
 
     if (isCloud) {
-      final inserted = await db
-          .from('expenses')
-          .insert({
-            'trip_id': tripId,
-            'paid_by': paidBy,
-            'title': title,
-            'amount': roundedAmount,
-            'category': category,
-            'split_type': splitType,
-            'created_by': currentUserId,
-          })
-          .select('id')
-          .single();
+      final Map<String, dynamic> inserted;
+      try {
+        inserted = await db
+            .from('expenses')
+            .insert({
+              'trip_id': tripId,
+              'paid_by': paidBy,
+              'title': title,
+              'amount': roundedAmount,
+              'category': category,
+              'split_type': splitType,
+              'created_by': currentUserId,
+              // Only sent for personal ones, so group expenses work on any database version.
+              if (isPersonal) 'is_personal': true,
+            })
+            .select('id')
+            .single();
+      } on PostgrestException catch (e) {
+        if (isPersonal && (e.code == '42703' || e.code == 'PGRST204')) {
+          throw const AppException('Personal expenses are not switched on for this server yet.');
+        }
+        rethrow;
+      }
       final expId = inserted['id'] as String;
       try {
         await db.from('expense_splits').insert([
@@ -112,7 +127,7 @@ class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
 
     final names = _names;
     final expId = _uuid.v4();
-    demoItems.add(ExpenseEntity(
+    localItems.add(ExpenseEntity(
       id: expId,
       tripId: tripId,
       paidBy: paidBy,
@@ -133,8 +148,27 @@ class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
       ],
       createdAt: DateTime.now(),
       createdBy: currentUserId,
+      isPersonal: isPersonal,
     ));
-    emitDemo();
+    emitLocal();
+  }
+
+  /// Something you bought just for yourself: tracked privately, never split.
+  Future<void> addPersonalExpense({
+    required String title,
+    required double amount,
+    required String category,
+  }) {
+    final me = currentUserId;
+    return addExpense(
+      title: title,
+      amount: amount,
+      category: category,
+      paidBy: me,
+      splitAmong: [me],
+      splitType: 'personal',
+      isPersonal: true,
+    );
   }
 
   /// Records that [fromUserId] paid [toUserId] back.
@@ -169,7 +203,7 @@ class ExpensesNotifier extends TripCollectionNotifier<ExpenseEntity> {
       }
       return;
     }
-    demoItems.removeWhere((e) => e.id == expenseId);
+    localItems.removeWhere((e) => e.id == expenseId);
   }
 }
 
@@ -182,4 +216,12 @@ final balancesProvider = Provider.autoDispose.family<List<BalanceEntry>, String>
   final expenses = ref.watch(expensesProvider(tripId)).valueOrNull ?? const [];
   final names = ref.watch(tripMemberNamesProvider(tripId));
   return BalanceCalculator.simplifyDebts(expenses, names);
+});
+
+/// Group total, your share, personal spending and balances for the signed-in user.
+final moneySummaryProvider = Provider.autoDispose.family<MoneySummary, String>((ref, tripId) {
+  final expenses = ref.watch(expensesProvider(tripId)).valueOrNull ?? const [];
+  final names = ref.watch(tripMemberNamesProvider(tripId));
+  final me = ref.watch(currentUserIdProvider);
+  return MoneySummary.of(expenses, me, names);
 });

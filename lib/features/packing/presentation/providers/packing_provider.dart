@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/data/demo_store.dart';
+import '../../../../core/data/local_store.dart';
 import '../../../../core/data/trip_collection_notifier.dart';
 import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../domain/packing_item_entity.dart';
@@ -14,7 +14,7 @@ class PackingNotifier extends TripCollectionNotifier<PackingItemEntity> {
   List<String> get tripTables => const ['packing_items'];
 
   @override
-  List<PackingItemEntity> get demoItems => DemoStore.listFor(DemoStore.packing, tripId);
+  List<PackingItemEntity> get localItems => LocalStore.listFor(LocalStore.packing, tripId);
 
   @override
   String idOf(PackingItemEntity item) => item.id;
@@ -64,7 +64,7 @@ class PackingNotifier extends TripCollectionNotifier<PackingItemEntity> {
 
     final memberNames = ref.read(tripMemberNamesProvider(tripId));
     for (final name in clean) {
-      demoItems.add(PackingItemEntity(
+      localItems.add(PackingItemEntity(
         id: _uuid.v4(),
         tripId: tripId,
         itemName: name,
@@ -75,7 +75,7 @@ class PackingNotifier extends TripCollectionNotifier<PackingItemEntity> {
         createdAt: DateTime.now(),
       ));
     }
-    emitDemo();
+    emitLocal();
   }
 
   Future<void> togglePacked(String itemId) async {
@@ -94,7 +94,7 @@ class PackingNotifier extends TripCollectionNotifier<PackingItemEntity> {
       }
       return;
     }
-    final list = demoItems;
+    final list = localItems;
     final index = list.indexWhere((i) => i.id == itemId);
     if (index != -1) list[index] = updated;
   }
@@ -118,7 +118,7 @@ class PackingNotifier extends TripCollectionNotifier<PackingItemEntity> {
       }
       return;
     }
-    final list = demoItems;
+    final list = localItems;
     final index = list.indexWhere((i) => i.id == itemId);
     if (index != -1) list[index] = updated;
   }
@@ -135,7 +135,7 @@ class PackingNotifier extends TripCollectionNotifier<PackingItemEntity> {
       }
       return;
     }
-    demoItems.removeWhere((i) => i.id == itemId);
+    localItems.removeWhere((i) => i.id == itemId);
   }
 }
 

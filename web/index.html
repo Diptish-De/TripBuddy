@@ -18,21 +18,76 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Plan trips, split bills and stay in sync with your travel crew.">
+  <meta name="theme-color" content="#6657E8">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="trip_buddy">
+  <meta name="apple-mobile-web-app-title" content="TripBuddy">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" href="favicon.png">
 
-  <title>trip_buddy</title>
+  <title>TripBuddy</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- Loading splash shown until Flutter paints its first frame. -->
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #FFF9F2;
+    }
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      background: #FFF9F2;
+      animation: splash-in .4s ease-out both;
+    }
+    #splash img {
+      width: 96px;
+      height: 96px;
+      filter: drop-shadow(0 10px 14px rgba(71, 57, 174, .22));
+      animation: splash-bob 1.6s ease-in-out infinite;
+    }
+    #splash span {
+      font-family: Nunito, system-ui, sans-serif;
+      font-weight: 800;
+      font-size: 28px;
+      letter-spacing: .2px;
+      color: #282741;
+    }
+    @keyframes splash-bob {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-8px) scale(1.04); }
+    }
+    @keyframes splash-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #splash, #splash img { animation: none; }
+    }
+  </style>
 </head>
 <body>
+  <div id="splash" role="status" aria-label="Loading TripBuddy">
+    <img src="favicon.svg" alt="" width="96" height="96">
+    <span>TripBuddy</span>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', () => document.getElementById('splash')?.remove());
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

@@ -28,7 +28,7 @@ class SupabaseConfig {
 
   static Future<bool> initialize() async {
     if (!hasValidCredentials) {
-      debugPrint('[SupabaseConfig] No Supabase credentials found. Only demo mode is available.');
+      debugPrint('[SupabaseConfig] No Supabase credentials found. Accounts are unavailable in this build.');
       _isInitialized = false;
       return false;
     }

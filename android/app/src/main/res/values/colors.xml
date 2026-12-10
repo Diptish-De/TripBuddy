@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launch_background">#F4F6FB</color>
+    <!-- Cream app background, used by the native launch screen. -->
+    <color name="launch_background">#FFF9F2</color>
+    <!-- Brand purple behind the adaptive launcher icon. -->
+    <color name="ic_launcher_background">#6657E8</color>
 </resources>
