@@ -81,7 +81,7 @@ One-time setup (**Settings → Secrets and variables → Actions → New reposit
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | release signing key (already added) |
 
 Then open **Actions → Android APK → Run workflow**. Pushes to `main` that change the app
-also trigger it. A build takes about 8–10 minutes.
+also trigger it. A build takes about 8–10 minutes. To test the build without publishing anything, run it with **Dry run** ticked.
 
 ## 4. Build locally (optional)
 

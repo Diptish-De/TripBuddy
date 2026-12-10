@@ -20,6 +20,11 @@ on:
       - 'pubspec.lock'
       - '.github/workflows/android-release.yml'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Test build only: no Supabase secrets needed, nothing is published'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -40,22 +45,31 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/latest/download/TripBuddy.apk
+      DRY_RUN: ${{ inputs.dry_run == true }}
 
     steps:
       - name: Check required secrets
         run: |
+          required="ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice title=Dry run::Building without publishing a release."
+          else
+            required="SUPABASE_URL SUPABASE_ANON_KEY $required"
+          fi
           missing=""
-          for name in SUPABASE_URL SUPABASE_ANON_KEY ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+          for name in $required; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
             echo "::error title=Missing repository secrets::Add these under Settings → Secrets and variables → Actions, then re-run this workflow:$missing"
             exit 1
           fi
-          case "$SUPABASE_URL" in
-            https://*) ;;
-            *) echo "::error title=Bad SUPABASE_URL::It must start with https:// (e.g. https://abcd.supabase.co)"; exit 1 ;;
-          esac
+          if [ "$DRY_RUN" != "true" ]; then
+            case "$SUPABASE_URL" in
+              https://*) ;;
+              *) echo "::error title=Bad SUPABASE_URL::It must start with https:// (e.g. https://abcd.supabase.co)"; exit 1 ;;
+            esac
+          fi
 
       - uses: actions/checkout@v4
 
@@ -101,6 +115,7 @@ jobs:
           echo "VERSION=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)" >> "$GITHUB_ENV"
 
       - name: Publish release
+        if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
