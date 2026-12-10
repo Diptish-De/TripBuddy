@@ -7,9 +7,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/links.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/async_content.dart';
-import '../../../../core/widgets/user_avatar.dart';
 import '../../../trips/domain/trip_entity.dart';
-import '../../../trips/presentation/widgets/trip_visuals.dart';
 import '../../domain/itinerary_item_entity.dart';
 import '../providers/itinerary_provider.dart';
 import 'activity_sheet.dart';
@@ -39,8 +37,6 @@ class ItineraryTab extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
               children: [
-                _TripOverviewCard(trip: trip, planCount: items.length),
-                const SizedBox(height: 8),
                 for (final day in tripDays)
                   _DaySection(
                     trip: trip,
@@ -59,88 +55,6 @@ class ItineraryTab extends ConsumerWidget {
             ),
           );
         },
-    );
-  }
-}
-
-class _TripOverviewCard extends StatelessWidget {
-  final TripEntity trip;
-  final int planCount;
-  const _TripOverviewCard({required this.trip, required this.planCount});
-
-  @override
-  Widget build(BuildContext context) {
-    final String headline;
-    final String sub;
-    if (trip.isOngoing) {
-      headline = 'Day ${trip.currentDayNumber} of ${trip.durationDays}';
-      sub = 'Enjoy the trip! 🎉';
-    } else if (trip.isUpcoming) {
-      final d = trip.daysUntilStart;
-      headline = d == 1 ? 'Starts tomorrow' : 'Starts in $d days';
-      sub = AppFormatters.tripDuration(trip.startDate, trip.endDate);
-    } else {
-      headline = 'Trip completed';
-      sub = AppFormatters.tripDuration(trip.startDate, trip.endDate);
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: AppColors.tripGradient(trip.id),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            right: -14,
-            top: -14,
-            child: Icon(tripIcon(trip), size: 96, color: Colors.white.withValues(alpha: 0.14)),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                headline,
-                style: AppTypography.headlineMedium.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 2),
-              Text(sub, style: AppTypography.bodySmall.copyWith(color: Colors.white.withValues(alpha: 0.9))),
-              if (trip.description != null && trip.description!.trim().isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  trip.description!,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodySmall.copyWith(color: Colors.white.withValues(alpha: 0.92)),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  AvatarStack(
-                    people: [for (final m in trip.members) AvatarInfo(id: m.userId, name: m.displayName)],
-                    size: 26,
-                    ringColor: Colors.white.withValues(alpha: 0.85),
-                  ),
-                  const Spacer(),
-                  GlassPill(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.event_note_rounded),
-                        const SizedBox(width: 5),
-                        Text(AppFormatters.plural(planCount, 'plan')),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
@@ -170,9 +84,9 @@ class _DaySection extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  gradient: inTrip ? AppColors.primaryGradient : null,
-                  color: inTrip ? null : p.surfaceHigh,
+                  color: inTrip ? AppColors.coral : p.surfaceHigh,
                   borderRadius: BorderRadius.circular(10),
+                  boxShadow: inTrip ? const [BoxShadow(color: AppColors.coralDark, offset: Offset(0, 3))] : null,
                 ),
                 child: Text(
                   inTrip ? 'Day $dayNumber' : (dayNumber < 1 ? 'Before' : 'After'),
@@ -228,8 +142,9 @@ class _DaySection extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                 decoration: BoxDecoration(
+                  color: p.surface.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: p.border),
+                  border: Border.all(color: p.cardBorder, width: 1.5),
                 ),
                 child: Text(
                   'Nothing planned yet — tap to add',
@@ -312,8 +227,13 @@ class _TimelineItem extends ConsumerWidget {
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Material(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [BoxShadow(color: p.shadow, offset: const Offset(0, 4))],
+                ),
+                child: Material(
                 color: p.surface,
                 borderRadius: BorderRadius.circular(16),
                 child: InkWell(
@@ -323,7 +243,7 @@ class _TimelineItem extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: p.border),
+                      border: Border.all(color: p.cardBorder, width: 1.5),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,6 +329,7 @@ class _TimelineItem extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ),
               ),
             ),
           ),

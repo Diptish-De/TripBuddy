@@ -18,7 +18,7 @@ class AppTheme {
     ).copyWith(
       primary: AppColors.primaryPurple,
       onPrimary: Colors.white,
-      secondary: AppColors.primaryCyan,
+      secondary: AppColors.coral,
       onSecondary: Colors.white,
       surface: p.surface,
       onSurface: p.textPrimary,
@@ -64,11 +64,15 @@ class AppTheme {
       labelSmall: AppTypography.labelSmall,
     ).apply(bodyColor: p.textPrimary, displayColor: p.textPrimary);
 
-    OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
+    OutlineInputBorder inputBorder(Color color, [double width = 1.2]) =>
         OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: color, width: width),
         );
+
+    final sheetColor = p.isDark ? p.surface : const Color(0xFFFFFAF4);
+    final pillBorder = p.isDark ? p.border : const Color(0xFFD8CCE3);
+    final toastColor = p.isDark ? AppColors.darkSurfaceHigh : AppColors.navy;
 
     return ThemeData(
       useMaterial3: true,
@@ -93,11 +97,12 @@ class AppTheme {
       ),
 
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: p.surface,
+        backgroundColor: p.isDark ? p.surface : const Color(0xFFFFFDF6),
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.primaryPurple.withValues(alpha: p.isDark ? 0.28 : 0.14),
+        indicatorColor: p.isDark ? AppColors.primaryPurple.withValues(alpha: 0.32) : const Color(0xFFE8E2FF),
+        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         elevation: 0,
-        height: 68,
+        height: 70,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -110,7 +115,8 @@ class AppTheme {
           final selected = states.contains(WidgetState.selected);
           return AppTypography.caption.copyWith(
             color: selected ? p.brand : p.textTertiary,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            letterSpacing: 0.1,
           );
         }),
       ),
@@ -122,18 +128,18 @@ class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: p.border),
+          side: BorderSide(color: p.cardBorder, width: 1.5),
         ),
       ),
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: p.surfaceAlt,
+        fillColor: p.isDark ? p.surfaceAlt : Colors.white,
         border: inputBorder(p.border),
         enabledBorder: inputBorder(p.border),
-        focusedBorder: inputBorder(AppColors.primaryPurple, 1.6),
+        focusedBorder: inputBorder(AppColors.primaryPurple, 1.8),
         errorBorder: inputBorder(AppColors.error),
-        focusedErrorBorder: inputBorder(AppColors.error, 1.6),
+        focusedErrorBorder: inputBorder(AppColors.error, 1.8),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         hintStyle: AppTypography.bodyMedium.copyWith(color: p.textTertiary),
         labelStyle: AppTypography.bodyMedium.copyWith(color: p.textSecondary),
@@ -156,7 +162,7 @@ class AppTheme {
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: AppTypography.labelLarge,
+          textStyle: AppTypography.labelLarge.copyWith(fontWeight: FontWeight.w700),
         ),
       ),
 
@@ -166,14 +172,14 @@ class AppTheme {
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: AppTypography.labelLarge,
+          textStyle: AppTypography.labelLarge.copyWith(fontWeight: FontWeight.w700),
         ),
       ),
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: p.brand,
-          textStyle: AppTypography.labelMedium,
+          textStyle: AppTypography.labelMedium.copyWith(fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
@@ -181,10 +187,11 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.textPrimary,
-          side: BorderSide(color: p.border),
+          backgroundColor: p.surface,
+          side: BorderSide(color: pillBorder, width: 1.5),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: AppTypography.labelLarge,
+          textStyle: AppTypography.labelLarge.copyWith(fontWeight: FontWeight.w700),
         ),
       ),
 
@@ -195,21 +202,21 @@ class AppTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
-        elevation: 3,
-        highlightElevation: 6,
-        extendedTextStyle: AppTypography.labelLarge.copyWith(fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        elevation: 2,
+        highlightElevation: 4,
+        extendedTextStyle: AppTypography.labelLarge.copyWith(fontWeight: FontWeight.w800),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
 
       chipTheme: ChipThemeData(
-        backgroundColor: p.surfaceAlt,
-        selectedColor: AppColors.primaryPurple.withValues(alpha: p.isDark ? 0.3 : 0.14),
+        backgroundColor: p.surface,
+        selectedColor: AppColors.coral,
         disabledColor: p.surfaceAlt,
-        side: BorderSide(color: p.border),
-        labelStyle: AppTypography.labelSmall.copyWith(color: p.textPrimary),
-        secondaryLabelStyle: AppTypography.labelSmall.copyWith(color: p.brand),
-        checkmarkColor: p.brand,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        side: BorderSide(color: pillBorder, width: 1.5),
+        labelStyle: AppTypography.labelSmall.copyWith(color: p.textSecondary),
+        secondaryLabelStyle: AppTypography.labelSmall.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+        checkmarkColor: Colors.white,
+        shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         showCheckmark: false,
       ),
@@ -218,7 +225,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         side: BorderSide(color: p.textTertiary, width: 1.6),
         fillColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? AppColors.success : Colors.transparent),
+            states.contains(WidgetState.selected) ? AppColors.primaryPurple : Colors.transparent),
         checkColor: const WidgetStatePropertyAll(Colors.white),
       ),
 
@@ -232,12 +239,12 @@ class AppTheme {
 
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          backgroundColor: p.surfaceAlt,
+          backgroundColor: p.isDark ? p.surfaceAlt : const Color(0xFFE7DEF3),
           foregroundColor: p.textSecondary,
-          selectedBackgroundColor: AppColors.primaryPurple,
-          selectedForegroundColor: Colors.white,
-          side: BorderSide(color: p.border),
-          textStyle: AppTypography.labelMedium,
+          selectedBackgroundColor: p.surface,
+          selectedForegroundColor: p.isDark ? p.brand : const Color(0xFF4E40BF),
+          side: BorderSide(color: p.isDark ? p.border : const Color(0xFFE7DEF3), width: 1.5),
+          textStyle: AppTypography.labelMedium.copyWith(fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
@@ -253,17 +260,17 @@ class AppTheme {
       ),
 
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: p.surface,
+        backgroundColor: sheetColor,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: p.surface,
+        modalBackgroundColor: sheetColor,
         showDragHandle: false,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         ),
       ),
 
       dialogTheme: DialogThemeData(
-        backgroundColor: p.surface,
+        backgroundColor: sheetColor,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: AppTypography.headlineSmall.copyWith(color: p.textPrimary),
@@ -276,17 +283,20 @@ class AppTheme {
         elevation: 6,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: p.border),
+          side: BorderSide(color: p.cardBorder, width: 1.5),
         ),
         textStyle: AppTypography.bodyMedium.copyWith(color: p.textPrimary),
       ),
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: p.isDark ? AppColors.darkSurfaceHigh : const Color(0xFF1E2333),
-        contentTextStyle: AppTypography.bodyMedium.copyWith(color: Colors.white),
-        actionTextColor: AppColors.primaryCyan,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: toastColor,
+        contentTextStyle: AppTypography.bodyMedium.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+        actionTextColor: AppColors.sun,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: p.isDark ? p.border : Colors.white, width: 2),
+        ),
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
 
@@ -297,7 +307,7 @@ class AppTheme {
       ),
 
       datePickerTheme: DatePickerThemeData(
-        backgroundColor: p.surface,
+        backgroundColor: sheetColor,
         surfaceTintColor: Colors.transparent,
         headerBackgroundColor: AppColors.primaryPurple,
         headerForegroundColor: Colors.white,
@@ -306,13 +316,13 @@ class AppTheme {
       ),
 
       timePickerTheme: TimePickerThemeData(
-        backgroundColor: p.surface,
+        backgroundColor: sheetColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
 
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: p.isDark ? AppColors.darkSurfaceHigh : const Color(0xFF1E2333),
+          color: toastColor,
           borderRadius: BorderRadius.circular(8),
         ),
         textStyle: AppTypography.caption.copyWith(color: Colors.white),

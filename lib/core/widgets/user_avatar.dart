@@ -20,26 +20,22 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = AppColors.avatarColor(seed ?? name);
+    final (background, foreground) = AppColors.avatarTone(seed ?? name);
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [color, Color.lerp(color, Colors.white, 0.25)!],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: background,
         border: borderColor != null ? Border.all(color: borderColor!, width: 2) : null,
       ),
       alignment: Alignment.center,
       child: Text(
         AppFormatters.initials(name),
         style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w700,
-          fontSize: size * 0.38,
+          color: foreground,
+          fontWeight: FontWeight.w800,
+          fontSize: size * 0.34,
           height: 1,
         ),
       ),

@@ -4,6 +4,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_typography.dart';
 
+/// Primary call-to-action: chunky purple button with a solid "pressable"
+/// shadow, as in the Figma design. (Name kept for existing call sites.)
 class GradientButton extends StatefulWidget {
   final String text;
   final VoidCallback? onPressed;
@@ -11,6 +13,8 @@ class GradientButton extends StatefulWidget {
   final double? width;
   final double height;
   final IconData? icon;
+
+  /// Optional custom fill; defaults to the brand purple.
   final Gradient? gradient;
 
   const GradientButton({
@@ -29,6 +33,7 @@ class GradientButton extends StatefulWidget {
 }
 
 class _GradientButtonState extends State<GradientButton> {
+  static const _depth = 4.0;
   bool _isPressed = false;
 
   bool get _enabled => widget.onPressed != null && !widget.isLoading;
@@ -36,6 +41,10 @@ class _GradientButtonState extends State<GradientButton> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final active = widget.onPressed != null;
+    final pressed = _isPressed && _enabled;
+    final fg = active ? Colors.white : p.textTertiary;
+
     return Semantics(
       button: true,
       enabled: _enabled,
@@ -49,27 +58,20 @@ class _GradientButtonState extends State<GradientButton> {
               }
             : null,
         onTapCancel: () => setState(() => _isPressed = false),
-        child: AnimatedScale(
-          scale: _isPressed ? 0.97 : 1.0,
-          duration: const Duration(milliseconds: 100),
+        child: SizedBox(
+          width: widget.width ?? double.infinity,
+          height: widget.height,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: widget.width ?? double.infinity,
-            height: widget.height,
+            duration: const Duration(milliseconds: 90),
+            margin: EdgeInsets.only(top: pressed ? _depth : 0, bottom: pressed ? 0 : _depth),
             decoration: BoxDecoration(
-              gradient: widget.onPressed != null
-                  ? (widget.gradient ?? AppColors.primaryGradient)
-                  : LinearGradient(colors: [p.surfaceHigh, p.surfaceHigh]),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: _enabled && !_isPressed
-                  ? [
-                      BoxShadow(
-                        color: AppColors.primaryPurple.withValues(alpha: p.isDark ? 0.35 : 0.25),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
-                      ),
-                    ]
-                  : const [],
+              color: active ? (widget.gradient == null ? AppColors.primaryPurple : null) : p.surfaceHigh,
+              gradient: active ? widget.gradient : null,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: [
+                if (active && !pressed)
+                  const BoxShadow(color: AppColors.primaryPurpleDark, offset: Offset(0, _depth)),
+              ],
             ),
             child: Center(
               child: widget.isLoading
@@ -82,21 +84,14 @@ class _GradientButtonState extends State<GradientButton> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (widget.icon != null) ...[
-                          Icon(
-                            widget.icon,
-                            color: widget.onPressed != null ? Colors.white : p.textTertiary,
-                            size: 20,
-                          ),
+                          Icon(widget.icon, color: fg, size: 20),
                           const SizedBox(width: 8),
                         ],
                         Flexible(
                           child: Text(
                             widget.text,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTypography.labelLarge.copyWith(
-                              color: widget.onPressed != null ? Colors.white : p.textTertiary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: AppTypography.labelLarge.copyWith(color: fg, fontWeight: FontWeight.w800),
                           ),
                         ),
                       ],

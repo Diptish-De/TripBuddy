@@ -39,6 +39,19 @@ Future<void> clearSnackBars(WidgetTester tester) async {
 /// Text widgets only (not text inside input fields).
 Finder label(String text) => find.byWidgetPredicate((w) => w is Text && w.data == text);
 
+/// A destination in the trip's bottom navigation bar.
+Finder navTab(String text) => find.descendant(of: find.byType(NavigationBar), matching: label(text));
+
+/// Scrolls the visible list until [finder] is on screen, then taps it.
+Future<void> scrollAndTap(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
+  // Centre it so a floating action button can't cover it.
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.4);
+  await settle(tester, 4);
+  await tester.tap(finder);
+  await settle(tester, 30);
+}
+
 void main() {
   setUp(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -67,10 +80,25 @@ void main() {
     expect(label('Join trip'), findsOneWidget);
   });
 
+  testWidgets('demo: trip overview shows spend, tools and plans', (tester) async {
+    await boot(tester);
+    await openTrip(tester);
+
+    expect(label('TRIP SPEND'), findsOneWidget);
+    await tester.scrollUntilVisible(label('Plan together'), 200, scrollable: find.byType(Scrollable).first);
+    expect(label('Group chat'), findsOneWidget);
+
+    // A tool tile jumps to its tab.
+    await scrollAndTap(tester, label('Itinerary'));
+    expect(label('Add plan'), findsOneWidget);
+  });
+
   testWidgets('demo: add a plan item', (tester) async {
     await boot(tester);
     await openTrip(tester);
 
+    await tester.tap(navTab('Plan'));
+    await settle(tester);
     await tester.tap(label('Add plan'));
     await settle(tester);
     expect(label('Add to plan'), findsWidgets);
@@ -86,7 +114,7 @@ void main() {
     await boot(tester);
     await openTrip(tester);
 
-    await tester.tap(label('Expenses'));
+    await tester.tap(navTab('Expenses'));
     await settle(tester);
     expect(label('TOTAL TRIP SPEND'), findsOneWidget);
 
@@ -103,9 +131,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
 
     await clearSnackBars(tester);
-    await tester.scrollUntilVisible(label('Momos for everyone'), 200, scrollable: find.byType(Scrollable).first);
-    await tester.tap(label('Momos for everyone'));
-    await settle(tester);
+    await scrollAndTap(tester, label('Momos for everyone'));
     expect(label('SPLIT BETWEEN'), findsOneWidget);
     expect(label('Delete expense'), findsOneWidget);
     await closeSheet(tester);
@@ -115,8 +141,9 @@ void main() {
     await boot(tester);
     await openTrip(tester);
 
-    await tester.tap(label('Packing'));
-    await settle(tester);
+    // Packing opens from its tile on the Trip tab as its own page.
+    await scrollAndTap(tester, label('Packing'));
+    expect(label('Packing list'), findsOneWidget);
     await tester.tap(label('Add items'));
     await settle(tester);
     expect(label('Add to packing list'), findsOneWidget);
@@ -143,7 +170,7 @@ void main() {
     await boot(tester);
     await openTrip(tester);
 
-    await tester.tap(label('Notes').last);
+    await tester.tap(navTab('Notes'));
     await settle(tester);
     await tester.tap(label('New note'));
     await settle(tester);
@@ -167,9 +194,7 @@ void main() {
 
     // Vote on the new poll.
     await clearSnackBars(tester);
-    await tester.scrollUntilVisible(label('Thukpa'), 200, scrollable: find.byType(Scrollable).first);
-    await tester.tap(label('Thukpa'));
-    await settle(tester, 6);
+    await scrollAndTap(tester, label('Thukpa'));
     final voted = DemoStore.listFor(DemoStore.polls, tripId).where((p) => p.question == 'Dinner tonight?').single;
     expect(voted.hasVoted(DemoStore.currentUserId), isTrue);
   });
@@ -178,7 +203,7 @@ void main() {
     await boot(tester);
     await openTrip(tester);
 
-    await tester.tap(label('Chat'));
+    await tester.tap(navTab('Chat'));
     await settle(tester);
     await tester.enterText(find.byType(TextField).last, 'Hello from the test');
     await settle(tester, 4);
@@ -226,8 +251,15 @@ void main() {
     await boot(tester, size: const Size(340, 700));
 
     await openTrip(tester);
-    for (final tab in ['Packing', 'Notes', 'Chat', 'Plan', 'Expenses']) {
-      await tester.tap(label(tab).last);
+
+    // Whole overview, then the packing page and back.
+    await scrollAndTap(tester, label('Packing'));
+    expect(label('Packing list'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+    await settle(tester);
+
+    for (final tab in ['Notes', 'Chat', 'Plan', 'Trip', 'Expenses']) {
+      await tester.tap(navTab(tab));
       await settle(tester);
     }
     await tester.tap(label('Add expense').last);

@@ -6,6 +6,7 @@ import '../../../../core/theme/app_palette.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ui.dart';
+import '../../../../core/widgets/playful.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../chat/presentation/providers/chat_provider.dart';
 import '../../../chat/presentation/widgets/chat_tab.dart';
@@ -18,12 +19,13 @@ import '../../../itinerary/presentation/widgets/itinerary_tab.dart';
 import '../../../notes/presentation/providers/notes_provider.dart';
 import '../../../notes/presentation/widgets/notes_tab.dart';
 import '../../../packing/presentation/providers/packing_provider.dart';
-import '../../../packing/presentation/widgets/packing_tab.dart';
+import '../../../packing/presentation/screens/packing_screen.dart';
 import '../../../voting/presentation/providers/voting_provider.dart';
 import '../../../voting/presentation/widgets/polls_view.dart';
 import '../../domain/trip_entity.dart';
 import '../providers/trip_provider.dart';
 import '../widgets/members_sheet.dart';
+import '../widgets/trip_overview_tab.dart';
 import '../widgets/trip_sheets.dart';
 
 class TripDashboardScreen extends ConsumerStatefulWidget {
@@ -36,7 +38,10 @@ class TripDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _TripDashboardScreenState extends ConsumerState<TripDashboardScreen> with WidgetsBindingObserver {
-  int _tab = 0;
+  // Tabs: 0 Trip (overview), 1 Plan, 2 Expenses, 3 Notes & polls, 4 Chat.
+  static const _tripTab = 0, _planTab = 1, _expensesTab = 2, _notesTab = 3, _chatTab = 4;
+
+  int _tab = _tripTab;
   bool _notesShowPolls = false;
 
   @override
@@ -76,6 +81,29 @@ class _TripDashboardScreenState extends ConsumerState<TripDashboardScreen> with 
     ]);
   }
 
+  void _openSection(TripSection section) {
+    switch (section) {
+      case TripSection.itinerary:
+        setState(() => _tab = _planTab);
+      case TripSection.expenses:
+        setState(() => _tab = _expensesTab);
+      case TripSection.packing:
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => PackingScreen(tripId: widget.tripId)));
+      case TripSection.polls:
+        setState(() {
+          _tab = _notesTab;
+          _notesShowPolls = true;
+        });
+      case TripSection.notes:
+        setState(() {
+          _tab = _notesTab;
+          _notesShowPolls = false;
+        });
+      case TripSection.chat:
+        setState(() => _tab = _chatTab);
+    }
+  }
+
   Future<void> _onMenu(String action, TripEntity trip) async {
     switch (action) {
       case 'members':
@@ -109,14 +137,31 @@ class _TripDashboardScreenState extends ConsumerState<TripDashboardScreen> with 
     }
   }
 
+  Widget _menuButton(TripEntity trip, {Color? iconColor}) {
+    final uid = ref.read(currentUserIdProvider);
+    final isCreator = trip.createdBy == uid;
+    final isAdmin = trip.isAdmin(uid);
+    return PopupMenuButton<String>(
+      tooltip: 'Trip options',
+      icon: Icon(Icons.more_horiz_rounded, color: iconColor),
+      padding: EdgeInsets.zero,
+      onSelected: (v) => _onMenu(v, trip),
+      itemBuilder: (_) => [
+        _menuItem('members', Icons.group_outlined, 'Members (${trip.members.length})'),
+        if (isAdmin) _menuItem('edit', Icons.edit_outlined, 'Edit trip'),
+        if (!isCreator) _menuItem('leave', Icons.logout_rounded, 'Leave trip', danger: true),
+        if (isCreator) _menuItem('delete', Icons.delete_outline_rounded, 'Delete trip', danger: true),
+      ],
+    );
+  }
+
   /// One floating button for the whole screen (rather than one per tab) so
   /// snack bars push it up instead of covering it.
   Widget? _fab(TripEntity trip) {
     final (IconData, String, VoidCallback)? spec = switch (_tab) {
-      0 => (Icons.add_rounded, 'Add plan', () => showActivitySheet(context, trip: trip)),
-      1 => (Icons.add_rounded, 'Add expense', () => showAddExpenseSheet(context, trip)),
-      2 => (Icons.add_rounded, 'Add items', () => showAddPackingSheet(context, trip)),
-      3 => _notesShowPolls
+      _planTab => (Icons.add_rounded, 'Add plan', () => showActivitySheet(context, trip: trip)),
+      _expensesTab => (Icons.add_rounded, 'Add expense', () => showAddExpenseSheet(context, trip)),
+      _notesTab => _notesShowPolls
           ? (Icons.how_to_vote_rounded, 'New poll', () => showCreatePollSheet(context, trip))
           : (Icons.edit_note_rounded, 'New note', () => showNoteSheet(context, trip: trip)),
       _ => null,
@@ -137,7 +182,6 @@ class _TripDashboardScreenState extends ConsumerState<TripDashboardScreen> with 
     final p = context.palette;
     final trip = ref.watch(tripByIdProvider(widget.tripId));
     final tripsLoading = ref.watch(tripsProvider.select((s) => s.isLoading && !s.hasValue));
-    final uid = ref.watch(currentUserIdProvider);
 
     if (trip == null) {
       return Scaffold(
@@ -168,108 +212,114 @@ class _TripDashboardScreenState extends ConsumerState<TripDashboardScreen> with 
       );
     }
 
-    final isCreator = trip.createdBy == uid;
-    final isAdmin = trip.isAdmin(uid);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: InkWell(
-          onTap: () => showMembersSheet(context, trip),
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  trip.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.headlineSmall.copyWith(color: p.textPrimary, height: 1.2),
+    return PopScope(
+      // Back from a tab returns to the trip overview first.
+      canPop: _tab == _tripTab,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _tab = _tripTab);
+      },
+      child: Scaffold(
+        appBar: _tab == _tripTab
+            ? null
+            : AppBar(
+                titleSpacing: 0,
+                title: InkWell(
+                  onTap: () => setState(() => _tab = _tripTab),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          trip.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.headlineSmall.copyWith(color: p.textPrimary, height: 1.2),
+                        ),
+                        Text(
+                          '${trip.destination} · ${AppFormatters.dateRange(trip.startDate, trip.endDate)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(color: p.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                Text(
-                  '${trip.destination} · ${AppFormatters.dateRange(trip.startDate, trip.endDate)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.caption.copyWith(color: p.textSecondary),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Invite friends',
-            icon: Icon(Icons.person_add_alt_1_rounded, color: p.brand),
-            onPressed: () => showInviteSheet(context, trip),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Trip options',
-            icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (v) => _onMenu(v, trip),
-            itemBuilder: (_) => [
-              _menuItem('members', Icons.group_outlined, 'Members (${trip.members.length})'),
-              if (isAdmin) _menuItem('edit', Icons.edit_outlined, 'Edit trip'),
-              if (!isCreator) _menuItem('leave', Icons.logout_rounded, 'Leave trip', danger: true),
-              if (isCreator) _menuItem('delete', Icons.delete_outline_rounded, 'Delete trip', danger: true),
-            ],
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          ItineraryTab(trip: trip),
-          ExpensesTab(trip: trip),
-          PackingTab(trip: trip),
-          NotesTab(
-            trip: trip,
-            showPolls: _notesShowPolls,
-            onShowPollsChanged: (v) => setState(() => _notesShowPolls = v),
-          ),
-          ChatTab(trip: trip, isActive: _tab == 4),
-        ],
-      ),
-      floatingActionButton: keyboardOpen ? null : _fab(trip),
-      bottomNavigationBar: keyboardOpen
-          ? null
-          : DecoratedBox(
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
-              child: NavigationBar(
-                selectedIndex: _tab,
-                onDestinationSelected: (i) => setState(() => _tab = i),
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.map_outlined),
-                    selectedIcon: Icon(Icons.map_rounded),
-                    label: 'Plan',
+                actions: [
+                  IconButton(
+                    tooltip: 'Invite friends',
+                    icon: Icon(Icons.person_add_alt_1_rounded, color: p.brand),
+                    onPressed: () => showInviteSheet(context, trip),
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-                    label: 'Expenses',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.luggage_outlined),
-                    selectedIcon: Icon(Icons.luggage_rounded),
-                    label: 'Packing',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.sticky_note_2_outlined),
-                    selectedIcon: Icon(Icons.sticky_note_2_rounded),
-                    label: 'Notes',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.chat_bubble_outline_rounded),
-                    selectedIcon: Icon(Icons.chat_bubble_rounded),
-                    label: 'Chat',
-                  ),
+                  _menuButton(trip),
+                  const SizedBox(width: 4),
                 ],
               ),
-            ),
+        body: DottedBackground(
+          child: IndexedStack(
+            index: _tab,
+            children: [
+              TripOverviewTab(
+                trip: trip,
+                onOpen: _openSection,
+                onInvite: () => showInviteSheet(context, trip),
+                menuButton: _menuButton(trip, iconColor: AppColors.ink),
+              ),
+              ItineraryTab(trip: trip),
+              ExpensesTab(trip: trip),
+              NotesTab(
+                trip: trip,
+                showPolls: _notesShowPolls,
+                onShowPollsChanged: (v) => setState(() => _notesShowPolls = v),
+              ),
+              ChatTab(trip: trip, isActive: _tab == _chatTab),
+            ],
+          ),
+        ),
+        floatingActionButton: keyboardOpen ? null : _fab(trip),
+        bottomNavigationBar: keyboardOpen
+            ? null
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: p.isDark ? p.border : const Color(0xFFDCD2E7), width: 1.5)),
+                ),
+                child: NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: (i) => setState(() => _tab = i),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.explore_outlined),
+                      selectedIcon: Icon(Icons.explore_rounded),
+                      label: 'Trip',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.map_outlined),
+                      selectedIcon: Icon(Icons.map_rounded),
+                      label: 'Plan',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.account_balance_wallet_outlined),
+                      selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+                      label: 'Expenses',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.sticky_note_2_outlined),
+                      selectedIcon: Icon(Icons.sticky_note_2_rounded),
+                      label: 'Notes',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.chat_bubble_outline_rounded),
+                      selectedIcon: Icon(Icons.chat_bubble_rounded),
+                      label: 'Chat',
+                    ),
+                  ],
+                ),
+              ),
+      ),
     );
   }
 

@@ -9,6 +9,7 @@ import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/async_content.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/gradient_button.dart';
+import '../../../../core/widgets/playful.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../trips/domain/trip_entity.dart';
@@ -175,16 +176,11 @@ class _ProgressCard extends StatelessWidget {
       message = 'Let\'s get packing';
     }
 
-    return Container(
+    return PlayCard(
+      color: AppColors.primaryPurple,
+      sticker: true,
+      radius: 22,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFF59E0B), Color(0xFFFF6B6B)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-      ),
       child: Row(
         children: [
           SizedBox(
@@ -197,8 +193,8 @@ class _ProgressCard extends StatelessWidget {
                   value: progress,
                   strokeWidth: 6,
                   strokeCap: StrokeCap.round,
-                  backgroundColor: Colors.white.withValues(alpha: 0.25),
-                  color: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.22),
+                  color: AppColors.sun,
                 ),
                 Center(
                   child: Text(
@@ -214,6 +210,11 @@ class _ProgressCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  'PACKING PROGRESS',
+                  style: AppTypography.overline.copyWith(color: AppColors.butter),
+                ),
+                const SizedBox(height: 2),
                 Text(
                   '$packed of ${items.length} packed',
                   style: AppTypography.headlineSmall.copyWith(color: Colors.white, fontWeight: FontWeight.w800),

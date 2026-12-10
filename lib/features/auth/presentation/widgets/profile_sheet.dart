@@ -8,6 +8,7 @@ import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/utils/errors.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/playful.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../trips/presentation/providers/trip_provider.dart';
 import '../providers/auth_provider.dart';
@@ -96,7 +97,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        PlayCard(
+          color: p.tile(AppColors.tileLavender),
+          radius: 20,
+          child: Row(
           children: [
             UserAvatar(name: user?.displayName ?? '?', seed: user?.id, size: 56),
             const SizedBox(width: 14),
@@ -106,7 +110,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                 children: [
                   Text(
                     user?.displayName ?? '',
-                    style: AppTypography.headlineSmall.copyWith(color: p.textPrimary),
+                    style: AppTypography.headlineSmall.copyWith(color: p.textPrimary, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 2),
                   if (auth.isDemo)
@@ -130,6 +134,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
               ),
             ),
           ],
+        ),
         ),
         const SizedBox(height: 24),
         const FieldLabel('Display name'),

@@ -7,8 +7,9 @@ import '../../../../core/theme/app_palette.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/gradient_button.dart';
+import '../../../../core/widgets/illustrations.dart';
+import '../../../../core/widgets/playful.dart';
 import '../providers/auth_provider.dart';
-import '../widgets/app_logo.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -66,20 +67,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final cloud = SupabaseConfig.client != null;
 
     return Scaffold(
-      body: Stack(
-        children: [
-          // Soft brand glow in the background.
-          Positioned(
-            top: -120,
-            right: -80,
-            child: _Glow(color: AppColors.primaryPurple.withValues(alpha: p.isDark ? 0.35 : 0.18), size: 320),
-          ),
-          Positioned(
-            top: 120,
-            left: -140,
-            child: _Glow(color: AppColors.primaryCyan.withValues(alpha: p.isDark ? 0.22 : 0.14), size: 300),
-          ),
-          SafeArea(
+      body: DottedBackground(
+          child: SafeArea(
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
@@ -88,18 +77,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Center(child: AppLogo(size: 72)).animate().scale(
+                      Center(
+                        child: SizedBox(
+                          width: 132,
+                          height: 120,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 104,
+                                height: 104,
+                                decoration: BoxDecoration(
+                                  color: AppColors.sun,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: p.ink, width: 2),
+                                ),
+                              ),
+                              const SuitcaseBuddy(size: 110),
+                            ],
+                          ),
+                        ),
+                      ).animate().scale(
                             begin: const Offset(0.8, 0.8),
                             duration: 400.ms,
                             curve: Curves.easeOutBack,
                           ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 14),
+                      const Center(child: Eyebrow('Your trip crew app')),
+                      const SizedBox(height: 4),
                       Text(
                         'TripBuddy',
                         textAlign: TextAlign.center,
                         style: AppTypography.displaySmall.copyWith(
                           color: p.textPrimary,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -116,7 +127,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           color: AppColors.warning,
                           text: 'Accounts are not configured in this build. You can still explore the demo.',
                         )
-                      else ...[
+                      else
+                        PlayCard(
+                          padding: const EdgeInsets.all(18),
+                          radius: 22,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
                         // Sign in / Create account toggle
                         SegmentedButton<bool>(
                           segments: const [
@@ -220,7 +237,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           onPressed: _submit,
                           isLoading: authState.isLoading,
                         ),
-                      ],
+                            ],
+                          ),
+                        ),
 
                       const SizedBox(height: 28),
                       Row(
@@ -256,7 +275,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
-        ],
       ),
     );
   }
@@ -289,25 +307,5 @@ class _Banner extends StatelessWidget {
         ],
       ),
     ).animate().fadeIn(duration: 200.ms).slideY(begin: -0.1, end: 0);
-  }
-}
-
-class _Glow extends StatelessWidget {
-  final Color color;
-  final double size;
-  const _Glow({required this.color, required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
-        ),
-      ),
-    );
   }
 }

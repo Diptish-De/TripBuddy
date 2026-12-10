@@ -7,6 +7,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/async_content.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/playful.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../trips/domain/trip_entity.dart';
@@ -125,25 +126,30 @@ class _SummaryCard extends StatelessWidget {
       netIcon = Icons.check_circle_outline_rounded;
     }
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryPurple.withValues(alpha: 0.28),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+    return PlayCard(
+      gradient: AppColors.primaryGradient,
+      sticker: true,
+      radius: 24,
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          const Positioned(right: 18, top: 16, child: _Confetti(color: AppColors.sun, size: 12)),
+          const Positioned(right: 54, top: 34, child: _Confetti(color: AppColors.coral, size: 8)),
+          const Positioned(right: 30, top: 58, child: _Confetti(color: AppColors.mint, size: 9)),
+          Positioned(
+            right: -26,
+            bottom: -30,
+            child: Icon(Icons.account_balance_wallet_rounded, size: 120, color: Colors.white.withValues(alpha: 0.08)),
           ),
-        ],
-      ),
-      child: Column(
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'TOTAL TRIP SPEND',
-            style: AppTypography.overline.copyWith(color: Colors.white.withValues(alpha: 0.8)),
+            style: AppTypography.overline.copyWith(color: AppColors.butter),
           ),
           const SizedBox(height: 4),
           Text(
@@ -172,6 +178,28 @@ class _SummaryCard extends StatelessWidget {
             ],
           ),
         ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Confetti extends StatelessWidget {
+  final Color color;
+  final double size;
+  const _Confetti({required this.color, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.ink.withValues(alpha: 0.5), width: 1.2),
       ),
     );
   }

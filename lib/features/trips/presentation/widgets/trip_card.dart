@@ -3,6 +3,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/illustrations.dart';
+import '../../../../core/widgets/playful.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../domain/trip_entity.dart';
 import 'trip_visuals.dart';
@@ -20,114 +22,106 @@ class TripCard extends StatelessWidget {
     final statusColor = tripStatusColor(trip);
     final muted = trip.isPast;
 
-    return Material(
-      color: p.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: p.border),
-          ),
-          child: Row(
-            children: [
-              Opacity(
-                opacity: muted ? 0.6 : 1,
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    gradient: AppColors.tripGradient(trip.id),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(tripIcon(trip), color: Colors.white, size: 30),
-                ),
+    return PlayCard(
+      onTap: onTap,
+      radius: 20,
+      shadowDepth: 4,
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Opacity(
+            opacity: muted ? 0.6 : 1,
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: p.tile(AppColors.tripTile(trip.id)),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: p.cardBorder, width: 1.5),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              child: Icon(tripIcon(trip), color: p.isDark ? p.textPrimary : AppColors.ink, size: 28),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            trip.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.labelLarge.copyWith(
-                              color: p.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          ),
+                    Expanded(
+                      child: Text(
+                        trip.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.headlineSmall.copyWith(
+                          color: p.textPrimary,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16.5,
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: p.isDark ? 0.16 : 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            tripStatusLabel(trip),
-                            style: AppTypography.caption.copyWith(
-                              color: trip.isUpcoming && !p.isDark ? const Color(0xFF0284A8) : statusColor,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Icon(Icons.place_outlined, size: 14, color: p.textTertiary),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: Text(
-                            trip.destination,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.bodySmall.copyWith(color: p.textSecondary),
-                          ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: p.isDark ? 0.2 : 0.14),
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                      child: Text(
+                        tripStatusLabel(trip),
+                        style: AppTypography.caption.copyWith(
+                          color: trip.isUpcoming && !p.isDark ? AppColors.coralDark : statusColor,
+                          fontWeight: FontWeight.w800,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        AvatarStack(
-                          people: [for (final m in trip.members) AvatarInfo(id: m.userId, name: m.displayName)],
-                          size: 22,
-                          maxVisible: 3,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            AppFormatters.dateRange(trip.startDate, trip.endDate),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.caption.copyWith(color: p.textTertiary),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Icon(Icons.place_outlined, size: 14, color: p.textTertiary),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        trip.destination,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall.copyWith(color: p.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    AvatarStack(
+                      people: [for (final m in trip.members) AvatarInfo(id: m.userId, name: m.displayName)],
+                      size: 24,
+                      maxVisible: 3,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        AppFormatters.dateRange(trip.startDate, trip.endDate),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.caption.copyWith(color: p.textTertiary),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-/// Big gradient card highlighting the next / current trip.
+/// Big card highlighting the next / current trip (the design's hero card).
 class NextTripHero extends StatelessWidget {
   final TripEntity trip;
   final VoidCallback onTap;
@@ -136,139 +130,148 @@ class NextTripHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final ongoing = trip.isOngoing;
     final days = trip.daysUntilStart;
-
-    final String bigNumber;
-    final String bigLabel;
+    final String countdown;
     if (ongoing) {
-      bigNumber = '${trip.currentDayNumber}';
-      bigLabel = 'of ${trip.durationDays} days';
-    } else if (days == 0) {
-      bigNumber = '0';
-      bigLabel = 'days to go';
+      countdown = 'Day ${trip.currentDayNumber} of ${trip.durationDays}';
+    } else if (days <= 0) {
+      countdown = 'Starts today';
+    } else if (days == 1) {
+      countdown = 'Tomorrow';
     } else {
-      bigNumber = '$days';
-      bigLabel = days == 1 ? 'day to go' : 'days to go';
+      countdown = 'In $days days';
     }
 
-    return GestureDetector(
+    return PlayCard(
       onTap: onTap,
-      child: Container(
-        height: 196,
-        decoration: BoxDecoration(
-          gradient: AppColors.tripGradient(trip.id),
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.tripGradient(trip.id).colors.first.withValues(alpha: 0.35),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -24,
-              bottom: -30,
-              child: Icon(
-                tripIcon(trip),
-                size: 170,
-                color: Colors.white.withValues(alpha: 0.13),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: GlassPill(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(ongoing ? Icons.local_fire_department_rounded : Icons.flight_takeoff_rounded),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  ongoing ? 'Happening now' : 'Next adventure',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      AvatarStack(
-                        people: [for (final m in trip.members) AvatarInfo(id: m.userId, name: m.displayName)],
-                        size: 28,
-                        ringColor: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ],
+      radius: 24,
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            // Grows with the system text size so the title never gets cut off.
+            height: MediaQuery.textScalerOf(context).scale(196).clamp(196, 280).toDouble(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(decoration: BoxDecoration(gradient: AppColors.tripGradient(trip.id))),
+                const TravelDoodles(),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x003D2D80), Color(0x9930204D)],
+                    ),
                   ),
-                  const Spacer(),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              trip.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.headlineLarge.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                height: 1.1,
-                              ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: TagPill(
+                              text: countdown,
+                              background: AppColors.butter,
+                              foreground: const Color(0xFF493E22),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${trip.destination}  ·  ${AppFormatters.dateRange(trip.startDate, trip.endDate)}',
+                          ),
+                          const Spacer(),
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(color: AppColors.coral, shape: BoxShape.circle),
+                            child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      Text(
+                        ongoing ? 'Happening now' : 'Your next adventure',
+                        style: AppTypography.bodySmall.copyWith(color: Colors.white.withValues(alpha: 0.82)),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        trip.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.displaySmall.copyWith(color: Colors.white, height: 1.1),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(Icons.calendar_today_rounded, size: 14, color: Colors.white),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '${AppFormatters.dateRange(trip.startDate, trip.endDate)}  ·  '
+                              '${AppFormatters.plural(trip.durationDays, 'day')}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTypography.bodySmall.copyWith(color: Colors.white.withValues(alpha: 0.88)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            bigNumber,
-                            style: AppTypography.displayLarge.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              height: 1,
-                            ),
-                          ),
-                          Text(
-                            bigLabel,
-                            style: AppTypography.caption.copyWith(
-                              color: Colors.white.withValues(alpha: 0.88),
-                              fontWeight: FontWeight.w600,
+                              style: AppTypography.labelSmall.copyWith(color: Colors.white),
                             ),
                           ),
                         ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          Container(
+            height: 60,
+            color: p.isDark ? p.surface : const Color(0xFFFFFDFB),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                AvatarStack(
+                  people: [for (final m in trip.members) AvatarInfo(id: m.userId, name: m.displayName)],
+                  size: 30,
+                  maxVisible: 3,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    AppFormatters.plural(trip.members.length, 'traveler'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.labelSmall.copyWith(color: p.textPrimary, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(color: AppColors.mint, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          trip.destination,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(color: p.textSecondary, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

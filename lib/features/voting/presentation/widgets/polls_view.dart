@@ -228,7 +228,7 @@ class _OptionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final fraction = option.votePercentage(total);
-    final barColor = mine ? AppColors.primaryPurple : (leading ? AppColors.primaryCyan : p.textTertiary);
+    final barColor = mine ? AppColors.primaryPurple : (leading ? AppColors.mint : p.textTertiary);
 
     return Material(
       color: p.surfaceAlt,

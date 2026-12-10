@@ -44,9 +44,16 @@ String tripStatusLabel(TripEntity trip) {
   return 'Completed';
 }
 
+/// Uppercase status for pills: UPCOMING, LIVE NOW or COMPLETED.
+String tripStatusTag(TripEntity trip) {
+  if (trip.isOngoing) return 'Live now';
+  if (trip.isUpcoming) return 'Upcoming';
+  return 'Completed';
+}
+
 Color tripStatusColor(TripEntity trip) {
   if (trip.isOngoing) return AppColors.success;
-  if (trip.isUpcoming) return AppColors.primaryCyan;
+  if (trip.isUpcoming) return AppColors.coral;
   return const Color(0xFF9AA4B5);
 }
 
