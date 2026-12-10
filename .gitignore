@@ -59,3 +59,6 @@ web-ui/dist/
 
 # Built APKs for sharing
 /dist/
+
+# Flutter SDK cloned by vercel-build.sh
+/flutter/

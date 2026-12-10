@@ -63,6 +63,8 @@ keys or URLs in the source code.
 - **Local builds**: copy `.env.example` to `.env` (git-ignored) and fill it in. Then use
   `--dart-define-from-file=.env`. VS Code's launch config already passes it.
 - **Vercel (web)**: Project → Settings → Environment Variables, using the same names.
+  [`vercel-build.sh`](vercel-build.sh) builds the Flutter web app with them. It defaults
+  `APP_DOWNLOAD_URL` to this repo's latest release.
 
 ## 3. Release the APK (GitHub Actions)
 
