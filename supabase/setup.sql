@@ -791,7 +791,7 @@ alter table public.profiles add column if not exists upi_id text;
 
 alter table public.profiles drop constraint if exists profiles_upi_id_format;
 alter table public.profiles add constraint profiles_upi_id_format
-  check (upi_id is null or upi_id ~ '^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$');
+  check (upi_id is null or upi_id ~ '^[A-Za-z0-9._-]{2,255}@[A-Za-z][A-Za-z0-9.-]{1,63}$');
 
 -- ─── 2. Personal expenses: only the person who logged them can see them ─────
 
@@ -871,4 +871,19 @@ end
 $$;
 
 -- Make the API see the new columns straight away.
+notify pgrst, 'reload schema';
+
+-- ============================================================================
+-- TripBuddy — Migration 20261211010000: fix the UPI ID check
+-- ============================================================================
+-- TripBuddy: fix the UPI ID check.
+-- PostgreSQL regexes allow at most 255 repeats ({m,n} with n <= 255). The
+-- previous migration used {2,256}, so saving any UPI ID failed with
+-- "invalid regular expression: invalid repetition count(s)".
+-- Safe to run more than once.
+
+alter table public.profiles drop constraint if exists profiles_upi_id_format;
+alter table public.profiles add constraint profiles_upi_id_format
+  check (upi_id is null or upi_id ~ '^[A-Za-z0-9._-]{2,255}@[A-Za-z][A-Za-z0-9.-]{1,63}$');
+
 notify pgrst, 'reload schema';

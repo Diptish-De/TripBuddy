@@ -7,7 +7,7 @@ alter table public.profiles add column if not exists upi_id text;
 
 alter table public.profiles drop constraint if exists profiles_upi_id_format;
 alter table public.profiles add constraint profiles_upi_id_format
-  check (upi_id is null or upi_id ~ '^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$');
+  check (upi_id is null or upi_id ~ '^[A-Za-z0-9._-]{2,255}@[A-Za-z][A-Za-z0-9.-]{1,63}$');
 
 -- ─── 2. Personal expenses: only the person who logged them can see them ─────
 
