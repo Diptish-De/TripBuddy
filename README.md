@@ -125,6 +125,7 @@ same key. If the files are missing, a local build falls back to the debug key.
 ```bash
 flutter analyze
 flutter run --dart-define-from-file=.env       # on a connected device / emulator
+flutter run -d chrome --dart-define-from-file=.env   # in the browser
 ```
 
 Project layout: `lib/core` holds config, the design kit (`core/design/tb.dart`),
@@ -132,18 +133,3 @@ shared widgets and utilities. `lib/features/<feature>` holds `domain`
 (models/logic) and `presentation` (providers, screens, widgets). The app icon
 artwork is in `assets/branding/`.
 
----
-
-## Web UI (React + Tailwind CSS + Vite)
-
-A separate web UI lives in `web-ui/`. From the project root:
-
-```bash
-npm run dev        # or: pnpm dev, or run ./run-web.bat
-```
-
-Then open **http://localhost:5173**. Other commands:
-
-- `npm run build:web` - Build the Web UI production bundle
-- `npm run preview:web` - Preview the production build
-- `npm run install:web` - Install web UI dependencies
