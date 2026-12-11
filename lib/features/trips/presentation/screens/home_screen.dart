@@ -13,6 +13,7 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../activity/activity_feed.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../expenses/presentation/providers/expense_provider.dart';
+import '../../../guide/guide_screen.dart';
 import '../../../packing/presentation/providers/packing_provider.dart';
 import '../../../shell/shell_providers.dart';
 import '../../domain/trip_entity.dart';
@@ -75,6 +76,7 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              const GuideCard(),
               if (tripsAsync.isLoading && !tripsAsync.hasValue)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 80),
@@ -366,14 +368,15 @@ class _Glance extends ConsumerWidget {
 
     void goExpenses() => ref.read(shellTabProvider.notifier).state = ShellTab.expenses;
 
+    final brought = ref.watch(myTripMoneyProvider(trip.id));
     final String budgetValue;
     final String budgetSub;
     final String budgetLabel;
-    if (trip.hasBudget) {
-      final left = trip.budget! - summary.groupTotal;
-      budgetLabel = left >= 0 ? 'Budget left' : 'Over budget';
+    if (brought != null) {
+      final left = brought - summary.myTotal;
+      budgetLabel = left >= 0 ? 'My money left' : 'Over my budget';
       budgetValue = loaded ? TB.money(left.abs()) : '…';
-      budgetSub = 'of ${TB.money(trip.budget!)}';
+      budgetSub = 'of ${TB.money(brought)}';
     } else {
       final b = summary.balance;
       budgetLabel = 'Your balance';
@@ -681,7 +684,7 @@ class _Welcome extends StatelessWidget {
         const SizedBox(height: 26),
         Text('HOW IT WORKS', style: TB.label(11)),
         const SizedBox(height: 10),
-        const _Step(n: 1, title: 'Make a trip', body: 'Name, place and dates. Add a budget if you like.'),
+        const _Step(n: 1, title: 'Make a trip', body: 'Just a name, the place and the dates.'),
         const _Step(n: 2, title: 'Invite friends', body: 'They scan your trip QR or type the 6-letter code.'),
         const _Step(n: 3, title: 'Plan and split', body: 'Plans, packing, polls and chat. Bills split fairly, paid back by UPI.'),
       ],

@@ -175,8 +175,9 @@ class _AddGroupExpenseState extends ConsumerState<_AddGroupExpense> {
         TextField(
           controller: _title,
           autofocus: true,
+          maxLength: 80,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Group lunch'),
+          decoration: const InputDecoration(hintText: 'e.g. Dinner at the beach shack', counterText: ''),
           onChanged: (_) => setState(() => _error = null),
         ),
         const SizedBox(height: 14),
@@ -406,10 +407,104 @@ class _DinerRow extends StatelessWidget {
 Future<void> showAddPersonalExpenseSheet(BuildContext context, TripEntity trip) {
   return showAppSheet(
     context,
-    title: 'Add personal expense',
-    subtitle: 'Only you can see this. It counts towards your own total, never split.',
+    title: 'Add my expense',
+    subtitle: 'Only you can see this. It comes out of your trip money and is never split.',
     builder: (_) => _AddPersonalExpense(trip: trip),
   );
+}
+
+// ───────────────────────────── My trip money ─────────────────────────────
+
+/// "How much money are you taking?" for the current trip. Only you see it.
+Future<void> showTripMoneySheet(BuildContext context, TripEntity trip) {
+  return showAppSheet(
+    context,
+    title: 'Money for this trip',
+    subtitle: 'How much are you taking? TripBuddy counts down as you spend. Only you can see this.',
+    builder: (_) => _TripMoneyForm(trip: trip),
+  );
+}
+
+class _TripMoneyForm extends ConsumerStatefulWidget {
+  final TripEntity trip;
+  const _TripMoneyForm({required this.trip});
+
+  @override
+  ConsumerState<_TripMoneyForm> createState() => _TripMoneyFormState();
+}
+
+class _TripMoneyFormState extends ConsumerState<_TripMoneyForm> {
+  late final TextEditingController _amount;
+  bool _saving = false;
+  String? _error;
+
+  double? get _current => ref.read(myTripMoneyProvider(widget.trip.id));
+
+  @override
+  void initState() {
+    super.initState();
+    final now = _current;
+    _amount = TextEditingController(
+      text: now == null ? '' : (now == now.roundToDouble() ? now.toStringAsFixed(0) : now.toStringAsFixed(2)),
+    );
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save({bool remove = false}) async {
+    final amount = remove ? null : _parseAmount(_amount.text);
+    if (!remove && (amount == null || amount <= 0)) return setState(() => _error = 'Enter how much you are taking');
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final navigator = Navigator.of(context);
+    try {
+      await ref.read(authProvider.notifier).setTripMoney(widget.trip.id, amount);
+      navigator.pop();
+      if (mounted) showSnack(context, remove ? 'Trip money removed' : 'Saved. We\'ll count down as you spend.');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = friendlyError(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const FieldLabel('Total money I\'m taking'),
+        _amountField(_amount, autofocus: true, onChanged: (_) => setState(() => _error = null)),
+        const SizedBox(height: 10),
+        Text(
+          'Money left = this amount − your own expenses − your share of group bills.',
+          style: TB.t(12, color: TB.muted),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(_error!, style: TB.t(13, color: TB.red, weight: FontWeight.w600)),
+        ],
+        const SizedBox(height: 20),
+        TbPrimaryButton(label: 'Save', icon: 'check', loading: _saving, onPressed: _saving ? null : _save),
+        if (_current != null) ...[
+          const SizedBox(height: 6),
+          TextButton(
+            onPressed: _saving ? null : () => _save(remove: true),
+            child: Text('Remove', style: TB.t(13, color: TB.red, weight: FontWeight.w600)),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _AddPersonalExpense extends ConsumerStatefulWidget {
@@ -437,7 +532,7 @@ class _AddPersonalExpenseState extends ConsumerState<_AddPersonalExpense> {
   Future<void> _save() async {
     final title = _title.text.trim();
     final amount = _parseAmount(_amount.text);
-    if (title.isEmpty) return setState(() => _error = 'What did you buy?');
+    if (title.isEmpty) return setState(() => _error = 'What was it for?');
     if (amount <= 0) return setState(() => _error = 'Enter the amount');
     setState(() {
       _saving = true;
@@ -449,7 +544,7 @@ class _AddPersonalExpenseState extends ConsumerState<_AddPersonalExpense> {
           .read(expensesProvider(widget.trip.id).notifier)
           .addPersonalExpense(title: title, amount: amount, category: _category);
       navigator.pop();
-      if (mounted) showSnack(context, 'Added to your personal spending');
+      if (mounted) showSnack(context, 'Added to my expenses');
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -465,12 +560,13 @@ class _AddPersonalExpenseState extends ConsumerState<_AddPersonalExpense> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const FieldLabel('What was it?'),
+        const FieldLabel('What was it for?'),
         TextField(
           controller: _title,
           autofocus: true,
+          maxLength: 80,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Souvenirs'),
+          decoration: const InputDecoration(hintText: 'e.g. Souvenirs, snacks, a cab', counterText: ''),
         ),
         const SizedBox(height: 14),
         const FieldLabel('Amount'),
@@ -483,7 +579,7 @@ class _AddPersonalExpenseState extends ConsumerState<_AddPersonalExpense> {
           Text(_error!, style: TB.t(13, color: TB.red, weight: FontWeight.w600)),
         ],
         const SizedBox(height: 20),
-        TbPrimaryButton(label: 'Save personal expense', icon: 'check', loading: _saving, onPressed: _save),
+        TbPrimaryButton(label: 'Save expense', icon: 'check', loading: _saving, onPressed: _save),
       ],
     );
   }
@@ -759,6 +855,7 @@ class _DebtRow extends ConsumerWidget {
                     payeeName: debt.toUserName,
                     upiId: member?.user?.upiId,
                     amount: debt.amount,
+                    note: 'TripBuddy · ${trip.name}',
                     onMarkPaid: () => _recordPayback(ref, trip, debt),
                   );
                 },

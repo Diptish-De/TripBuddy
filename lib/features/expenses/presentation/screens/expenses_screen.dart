@@ -10,6 +10,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../guide/guide_screen.dart';
 import '../../../payments/upi.dart';
 import '../../../shell/shell_providers.dart';
 import '../../../trips/domain/trip_entity.dart';
@@ -84,11 +85,23 @@ class _ExpensesState extends ConsumerState<_Expenses> {
               TbPageHeader(
                 eyebrow: trip.name,
                 title: 'Expenses',
-                action: TbPrimaryIconButton(
-                  tooltip: _scope == _Scope.group ? 'Add group expense' : 'Add personal expense',
-                  onTap: () => _scope == _Scope.group
-                      ? showAddExpenseSheet(context, trip)
-                      : showAddPersonalExpenseSheet(context, trip),
+                action: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TbRoundButton(
+                      icon: 'help',
+                      tooltip: 'How it works',
+                      bordered: true,
+                      onTap: () => openGuide(context),
+                    ),
+                    const SizedBox(width: 8),
+                    TbPrimaryIconButton(
+                      tooltip: _scope == _Scope.group ? 'Add group expense' : 'Add my expense',
+                      onTap: () => _scope == _Scope.group
+                          ? showAddExpenseSheet(context, trip)
+                          : showAddPersonalExpenseSheet(context, trip),
+                    ),
+                  ],
                 ),
               ),
               TbScopeSwitch<_Scope>(
@@ -100,21 +113,24 @@ class _ExpensesState extends ConsumerState<_Expenses> {
                 onChanged: (s) => setState(() => _scope = s),
               ),
               const SizedBox(height: 14),
-              _BalanceCard(trip: trip, summary: summary),
-              if (_scope == _Scope.group) _GroupTotals(summary: summary) else _MyTotalCard(summary: summary),
-              TbSectionTitle(
-                eyebrow: 'Trip group',
-                title: 'Friends & payments',
-                actionLabel: 'Invite',
-                actionIcon: const TbIcon('plus', size: 15, color: TB.blue),
-                onAction: () => showInviteSheet(context, trip),
-              ),
-              _FriendStrip(trip: trip, summary: summary),
-              TbFilterTabs<String>(
-                options: _filters,
-                selected: _filter,
-                onChanged: (f) => setState(() => _filter = f),
-              ),
+              if (_scope == _Scope.group) ...[
+                _BalanceCard(trip: trip, summary: summary),
+                _GroupTotals(summary: summary),
+                TbSectionTitle(
+                  eyebrow: 'Trip group',
+                  title: 'Friends & payments',
+                  actionLabel: 'Invite',
+                  actionIcon: const TbIcon('plus', size: 15, color: TB.blue),
+                  onAction: () => showInviteSheet(context, trip),
+                ),
+                _FriendStrip(trip: trip, summary: summary),
+                TbFilterTabs<String>(
+                  options: _filters,
+                  selected: _filter,
+                  onChanged: (f) => setState(() => _filter = f),
+                ),
+              ] else
+                _MyMoneyCard(trip: trip, summary: summary),
               if (async.isLoading && !async.hasValue)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),
@@ -179,15 +195,15 @@ class _ExpensesState extends ConsumerState<_Expenses> {
   }
 
   List<Widget> _myList(List<ExpenseEntity> all, String me) {
-    final personal = all.where((e) => e.isPersonal && e.paidBy == me && _matches(e)).toList();
-    final shares = all.where((e) => e.isGroupSpend && e.shareOf(me) > 0 && _matches(e)).toList();
-    final widgets = <Widget>[const TbDateLabel('My personal spending')];
+    final personal = all.where((e) => e.isPersonal && e.paidBy == me).toList();
+    final shares = all.where((e) => e.isGroupSpend && e.shareOf(me) > 0).toList();
+    final widgets = <Widget>[const TbDateLabel('Things only I paid for')];
     if (personal.isEmpty) {
       widgets.add(_Message(
         emoji: '🛍️',
-        title: 'No personal spending yet',
-        body: 'Track things you buy just for yourself. Only you can see them.',
-        action: 'Add personal expense',
+        title: 'Nothing here yet',
+        body: 'Add snacks, souvenirs, a cab… anything you pay just for yourself. Only you can see these.',
+        action: 'Add my expense',
         onAction: () => showAddPersonalExpenseSheet(context, trip),
       ));
     } else {
@@ -196,16 +212,16 @@ class _ExpensesState extends ConsumerState<_Expenses> {
         widgets.add(_ExpenseRow(
           emoji: expenseEmoji(e.category),
           title: e.title,
-          meta: 'Personal · only you · ${DateFormat('MMM d').format(e.createdAt)}',
+          meta: 'Only you · ${DateFormat('MMM d').format(e.createdAt)}',
           amount: TB.money(e.amount),
-          note: 'Personal',
+          note: 'Mine',
           noteColor: TB.muted,
           alt: i.isOdd,
           onTap: () => showExpenseDetailSheet(context, trip: trip, expense: e),
         ));
       }
     }
-    widgets.add(const TbDateLabel('My group contributions · included above', color: TB.blue));
+    widgets.add(const TbDateLabel('My share of group bills · added automatically', color: TB.blue));
     if (shares.isEmpty) {
       widgets.add(Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -220,7 +236,7 @@ class _ExpensesState extends ConsumerState<_Expenses> {
           title: '${e.title} share',
           meta: 'From $payer ${TB.money(e.amount)} bill',
           amount: TB.money(e.shareOf(me)),
-          note: 'Auto-added',
+          note: 'My share',
           noteColor: TB.blue,
           alt: i.isOdd,
           onTap: () => showExpenseDetailSheet(context, trip: trip, expense: e),
@@ -468,14 +484,20 @@ class _GroupTotals extends StatelessWidget {
   }
 }
 
-class _MyTotalCard extends StatelessWidget {
+/// "My expenses" header: the money you brought, what's left, and how it adds up.
+class _MyMoneyCard extends ConsumerWidget {
+  final TripEntity trip;
   final MoneySummary summary;
-  const _MyTotalCard({required this.summary});
+  const _MyMoneyCard({required this.trip, required this.summary});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final brought = ref.watch(myTripMoneyProvider(trip.id));
+    final spent = summary.myTotal;
+    final balance = summary.balance;
+
     return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 22),
+      padding: const EdgeInsets.only(bottom: 10),
       child: TbCard(
         color: const Color(0xFFFFF0F6),
         radius: 17,
@@ -483,23 +505,78 @@ class _MyTotalCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('MY TOTAL EXPENSES', style: TB.label(10, color: TB.muted, spacing: 1)),
-                      const SizedBox(height: 4),
-                      Text(TB.money(summary.myTotal), style: TB.h(26)),
-                    ],
+            if (brought == null) ...[
+              Row(
+                children: [
+                  const TbIconBox('wallet', tone: TbTone.coral, size: 42),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('How much money are you taking?', style: TB.t(14.5, weight: FontWeight.w800)),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Add it once. Every expense then brings your "money left" down.',
+                          style: TB.t(12, color: TB.muted),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const TbPill.blue('This trip'),
-              ],
-            ),
-            const SizedBox(height: 13),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TbPrimaryButton(
+                label: 'Set my trip money',
+                icon: 'plus',
+                onPressed: () => showTripMoneySheet(context, trip),
+              ),
+            ] else
+              Builder(builder: (context) {
+                final left = brought - spent;
+                final over = left < -0.009;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                over ? 'OVER BUDGET BY' : 'MONEY LEFT',
+                                style: TB.label(10, color: over ? TB.red : TB.muted, spacing: 1),
+                              ),
+                              const SizedBox(height: 4),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(TB.money(left.abs()), style: TB.h(30, color: over ? TB.red : TB.navy)),
+                              ),
+                              Text('of ${TB.money(brought)} I brought', style: TB.t(12, color: TB.muted)),
+                            ],
+                          ),
+                        ),
+                        TbTextButton(
+                          label: 'Change',
+                          icon: const TbIcon('edit', size: 15, color: TB.blue),
+                          onTap: () => showTripMoneySheet(context, trip),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TbProgress(
+                      value: brought <= 0 ? 1 : spent / brought,
+                      color: over ? TB.red : (spent / brought > 0.8 ? TB.coral : TB.green),
+                      background: Colors.white,
+                      height: 9,
+                    ),
+                  ],
+                );
+              }),
+            const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
               decoration: BoxDecoration(
@@ -509,29 +586,25 @@ class _MyTotalCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Expanded(child: _EqPart('Personal spending', summary.personalTotal)),
+                  Expanded(child: _EqPart('Only me', summary.personalTotal)),
                   Text('+', style: TB.t(14, color: const Color(0xFFA1A9B8), weight: FontWeight.w700)),
                   const SizedBox(width: 6),
-                  Expanded(child: _EqPart('Group contributions', summary.myGroupShare)),
+                  Expanded(child: _EqPart('My share of group', summary.myGroupShare)),
                   Text('=', style: TB.t(14, color: const Color(0xFFA1A9B8), weight: FontWeight.w700)),
                   const SizedBox(width: 6),
-                  Expanded(child: _EqPart('My total', summary.myTotal)),
+                  Expanded(child: _EqPart('I spent', spent)),
                 ],
               ),
             ),
-            const SizedBox(height: 11),
-            Row(
-              children: [
-                const TbIcon('check', size: 15, color: TB.green),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    'Your share from every group expense is automatically included here.',
-                    style: TB.t(11, color: TB.green),
-                  ),
-                ),
-              ],
-            ),
+            if (balance.abs() >= 0.01) ...[
+              const SizedBox(height: 10),
+              Text(
+                balance > 0
+                    ? 'Friends still owe you ${TB.money(balance)}. It is counted as yours above.'
+                    : 'You still owe friends ${TB.money(-balance)}. It is already taken out above.',
+                style: TB.t(11.5, color: balance > 0 ? TB.green : TB.muted),
+              ),
+            ],
           ],
         ),
       ),
@@ -623,6 +696,7 @@ class _FriendStrip extends ConsumerWidget {
                   upiId: upi,
                   amount: owe > 0 ? owe : null,
                   isMe: isMe,
+                  note: 'TripBuddy · ${trip.name}',
                   onMarkPaid: owe > 0
                       ? () => ref.read(expensesProvider(trip.id).notifier).settleDebt(
                             fromUserId: myId,

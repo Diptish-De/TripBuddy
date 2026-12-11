@@ -41,7 +41,6 @@ class _TripFormState extends ConsumerState<_TripForm> {
   late final TextEditingController _name;
   late final TextEditingController _destination;
   late final TextEditingController _description;
-  late final TextEditingController _budget;
   late DateTimeRange _dates;
   bool _saving = false;
 
@@ -52,28 +51,18 @@ class _TripFormState extends ConsumerState<_TripForm> {
     _name = TextEditingController(text: t?.name ?? '');
     _destination = TextEditingController(text: t?.destination ?? '');
     _description = TextEditingController(text: t?.description ?? '');
-    _budget = TextEditingController(text: t?.hasBudget == true ? _plain(t!.budget!) : '');
     final today = AppFormatters.dateOnly(DateTime.now());
     _dates = t != null
         ? DateTimeRange(start: t.startDate, end: t.endDate)
         : DateTimeRange(start: today.add(const Duration(days: 7)), end: today.add(const Duration(days: 10)));
   }
 
-  static String _plain(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
-
   @override
   void dispose() {
     _name.dispose();
     _destination.dispose();
     _description.dispose();
-    _budget.dispose();
     super.dispose();
-  }
-
-  double? get _budgetValue {
-    final text = _budget.text.replaceAll(',', '').trim();
-    if (text.isEmpty) return null;
-    return double.tryParse(text);
   }
 
   Future<void> _pickDates() async {
@@ -98,7 +87,6 @@ class _TripFormState extends ConsumerState<_TripForm> {
     final description = _description.text.trim().isEmpty ? null : _description.text.trim();
     final navigator = Navigator.of(context);
     final opener = widget.opener;
-    final budget = _budgetValue;
 
     try {
       final existing = widget.existing;
@@ -109,7 +97,6 @@ class _TripFormState extends ConsumerState<_TripForm> {
           description: description,
           startDate: _dates.start,
           endDate: _dates.end,
-          budget: budget,
         );
         if (trip != null) openTripTab(ref, trip.id);
         navigator.pop();
@@ -123,8 +110,6 @@ class _TripFormState extends ConsumerState<_TripForm> {
           description: description,
           startDate: _dates.start,
           endDate: _dates.end,
-          budget: budget,
-          budgetChanged: budget != existing.budget,
         );
         navigator.pop();
         if (opener.mounted) showSnack(opener, 'Trip updated');
@@ -198,28 +183,6 @@ class _TripFormState extends ConsumerState<_TripForm> {
                   ],
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          const FieldLabel('Group budget (optional)'),
-          TextFormField(
-            controller: _budget,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-            textInputAction: TextInputAction.next,
-            validator: (v) {
-              final text = (v ?? '').replaceAll(',', '').trim();
-              if (text.isEmpty) return null;
-              final n = double.tryParse(text);
-              if (n == null || n <= 0) return 'Enter an amount, or leave it empty';
-              if (n > 99999999) return 'That budget is too big';
-              return null;
-            },
-            decoration: InputDecoration(
-              hintText: 'e.g. 50000',
-              prefixText: '₹ ',
-              prefixStyle: TB.t(15, weight: FontWeight.w700),
-              helperText: 'Everyone sees how much of it is left.',
             ),
           ),
           const SizedBox(height: 14),

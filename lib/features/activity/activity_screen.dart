@@ -13,7 +13,7 @@ import '../trips/presentation/screens/trip_tab.dart';
 import '../trips/presentation/trip_navigation.dart';
 import 'activity_feed.dart';
 
-enum _Filter { all, mentions, mine }
+enum _Filter { all, mine }
 
 /// "Activity" tab: everything friends did in the current trip.
 class ActivityScreen extends ConsumerStatefulWidget {
@@ -31,7 +31,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       ActivityKind.plan => TripSection.itinerary,
       ActivityKind.expense || ActivityKind.payback => TripSection.expenses,
       ActivityKind.poll => TripSection.polls,
-      ActivityKind.note => TripSection.notes,
       ActivityKind.member => TripSection.members,
       ActivityKind.packing => TripSection.packing,
       ActivityKind.mention => TripSection.chat,
@@ -47,7 +46,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final all = ref.watch(activityFeedProvider(trip.id));
     final items = switch (_filter) {
       _Filter.all => all,
-      _Filter.mentions => all.where((i) => i.kind == ActivityKind.mention).toList(),
       _Filter.mine => all.where((i) => i.actorId == me).toList(),
     };
 
@@ -84,7 +82,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             TbFilterTabs<_Filter>(
               options: const [
                 (_Filter.all, 'All activity'),
-                (_Filter.mentions, 'Mentions'),
                 (_Filter.mine, 'Mine'),
               ],
               selected: _filter,
@@ -100,7 +97,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     Text(
                       switch (_filter) {
                         _Filter.all => 'Nothing has happened yet',
-                        _Filter.mentions => 'No mentions yet',
                         _Filter.mine => "You haven't added anything yet",
                       },
                       textAlign: TextAlign.center,
@@ -108,9 +104,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _filter == _Filter.mentions
-                          ? 'When a friend writes your name in the group chat, it shows up here.'
-                          : 'Plans, expenses, votes and packing from everyone in the trip show up here.',
+                      'Plans, expenses, votes and packing from everyone in the trip show up here.',
                       textAlign: TextAlign.center,
                       style: TB.t(13, color: TB.muted),
                     ),

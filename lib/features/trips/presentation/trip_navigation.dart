@@ -16,7 +16,7 @@ import 'widgets/members_sheet.dart';
 import 'widgets/trip_sheets.dart';
 import 'widgets/trip_visuals.dart';
 
-enum TripSection { itinerary, expenses, packing, polls, notes, chat, members, invite }
+enum TripSection { itinerary, expenses, packing, polls, chat, members, invite }
 
 /// Opens one part of a trip: a full page for plans/packing/polls/chat, the
 /// Expenses tab, or a sheet.
@@ -29,8 +29,6 @@ void openTripSection(BuildContext context, WidgetRef ref, TripEntity trip, TripS
       push(PackingScreen(tripId: trip.id));
     case TripSection.polls:
       push(PollsScreen(tripId: trip.id));
-    case TripSection.notes:
-      push(PollsScreen(tripId: trip.id, showNotes: true));
     case TripSection.chat:
       push(ChatScreen(tripId: trip.id));
     case TripSection.expenses:
@@ -73,7 +71,7 @@ class TripMenuButton extends ConsumerWidget {
         final ok = await confirmAction(
           context,
           title: 'Delete ${trip.name}?',
-          message: 'This permanently deletes the trip for everyone — plans, expenses, notes and chat.',
+          message: 'This permanently deletes the trip for everyone — plans, expenses, polls and chat.',
           confirmLabel: 'Delete',
           destructive: true,
         );

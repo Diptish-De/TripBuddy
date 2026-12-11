@@ -13,8 +13,6 @@ class TripEntity {
   final DateTime createdAt;
   final List<TripMemberEntity> members;
 
-  /// Optional spending budget for the whole group (INR).
-  final double? budget;
 
   const TripEntity({
     required this.id,
@@ -28,10 +26,7 @@ class TripEntity {
     required this.createdBy,
     required this.createdAt,
     this.members = const [],
-    this.budget,
   });
-
-  bool get hasBudget => budget != null && budget! > 0;
 
   TripMemberEntity? member(String userId) => members.where((m) => m.userId == userId).firstOrNull;
 
@@ -82,7 +77,6 @@ class TripEntity {
     DateTime? startDate,
     DateTime? endDate,
     List<TripMemberEntity>? members,
-    double? budget,
   }) {
     return TripEntity(
       id: id,
@@ -96,7 +90,6 @@ class TripEntity {
       createdBy: createdBy,
       createdAt: createdAt,
       members: members ?? this.members,
-      budget: budget ?? this.budget,
     );
   }
 }

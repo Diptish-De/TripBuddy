@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/design/tb.dart';
 import '../../core/utils/errors.dart';
@@ -54,16 +53,6 @@ class Upi {
     return 'upi://pay?$query';
   }
 
-  /// Opens the phone's UPI app (GPay, PhonePe, Paytm, …). Returns false if none.
-  static Future<bool> openApp(String uri) async {
-    if (kIsWeb) return false;
-    try {
-      return await launchUrl(Uri.parse(uri), mode: LaunchMode.externalApplication);
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Reads the UPI ID from a picked QR screenshot. Phones only.
   static Future<String?> fromQrImage(String path) async {
     final controller = MobileScannerController(autoStart: false, formats: const [BarcodeFormat.qrCode]);
@@ -77,6 +66,98 @@ class Upi {
     } finally {
       await controller.dispose();
     }
+  }
+}
+
+// ───────────────────────────── UPI apps on this phone ─────────────────────────────
+
+/// A UPI app installed on this phone (GPay, PhonePe, Paytm, …).
+class UpiApp {
+  final String package;
+  final String name;
+  final Uint8List? icon;
+  const UpiApp({required this.package, required this.name, this.icon});
+}
+
+enum UpiPayStatus { success, pending, failed, unknown, noApp }
+
+/// Lists the phone's UPI apps and opens one with a filled-in payment (Android).
+class UpiLauncher {
+  UpiLauncher._();
+
+  static const _channel = MethodChannel('tripbuddy/upi');
+
+  static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  // Most used apps first; the rest follow by name.
+  static const _order = [
+    'com.google.android.apps.nbu.paisa.user', // Google Pay
+    'com.phonepe.app',
+    'net.one97.paytm',
+    'in.org.npci.upiapp', // BHIM
+    'in.amazon.mShop.android.shopping',
+    'com.dreamplug.androidapp', // CRED
+  ];
+
+  static Future<List<UpiApp>>? _apps;
+
+  /// UPI apps on this phone, most used first. Empty when there are none.
+  static Future<List<UpiApp>> apps() {
+    if (!supported) return Future.value(const []);
+    return _apps ??= _load();
+  }
+
+  static Future<List<UpiApp>> _load() async {
+    try {
+      final raw = await _channel.invokeListMethod<Map<dynamic, dynamic>>('apps') ?? const [];
+      final apps = [
+        for (final m in raw)
+          if (m['package'] is String)
+            UpiApp(
+              package: m['package'] as String,
+              name: (m['name'] as String?) ?? 'UPI app',
+              icon: m['icon'] is Uint8List ? m['icon'] as Uint8List : null,
+            ),
+      ];
+      int rank(UpiApp a) {
+        final i = _order.indexOf(a.package);
+        return i == -1 ? _order.length : i;
+      }
+
+      apps.sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      return apps;
+    } catch (_) {
+      _apps = null; // Try again next time.
+      return const [];
+    }
+  }
+
+  /// Opens [package] (or the phone's app chooser) with the payment [uri] and
+  /// waits for the app to close.
+  static Future<UpiPayStatus> pay(String uri, {String? package}) async {
+    if (!supported) return UpiPayStatus.noApp;
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>('pay', {'uri': uri, 'package': package});
+      if (res == null) return UpiPayStatus.unknown;
+      if (res['noApp'] == true) return UpiPayStatus.noApp;
+      return statusOf(res['response'] as String? ?? '');
+    } catch (_) {
+      return UpiPayStatus.unknown;
+    }
+  }
+
+  /// Reads the answer UPI apps give back, e.g. "txnId=…&Status=SUCCESS&…".
+  static UpiPayStatus statusOf(String response) {
+    final match = RegExp(r'status=([a-z]+)', caseSensitive: false).firstMatch(response);
+    return switch (match?.group(1)?.toLowerCase()) {
+      'success' => UpiPayStatus.success,
+      'submitted' || 'pending' => UpiPayStatus.pending,
+      'failure' || 'failed' => UpiPayStatus.failed,
+      _ => UpiPayStatus.unknown,
+    };
   }
 }
 
@@ -94,9 +175,13 @@ class UpiQrCode extends StatelessWidget {
 
 // ───────────────────────────── Pay someone ─────────────────────────────
 
-/// "Pay Alex" card with their UPI QR (amount pre-filled when known).
+/// "Pay Alex" card with their UPI QR (amount pre-filled when known). On
+/// Android it also lists the phone's UPI apps, so one tap opens GPay,
+/// PhonePe, Paytm, … with everything filled in.
 ///
-/// [onMarkPaid] records the payback in the trip once the payer confirms.
+/// [onMarkPaid] records the payback in the trip once the payer confirms (or
+/// automatically when the UPI app reports success). [note] is the payment
+/// remark the receiver sees.
 Future<void> showUpiPaySheet(
   BuildContext context, {
   required String payeeId,
@@ -104,6 +189,7 @@ Future<void> showUpiPaySheet(
   required String? upiId,
   double? amount,
   bool isMe = false,
+  String note = 'TripBuddy',
   Future<void> Function()? onMarkPaid,
 }) {
   return showDialog<void>(
@@ -116,6 +202,7 @@ Future<void> showUpiPaySheet(
       upiId: upiId,
       amount: amount,
       isMe: isMe,
+      note: note,
       onMarkPaid: onMarkPaid,
     ),
   );
@@ -128,6 +215,7 @@ class _PayDialog extends StatefulWidget {
   final String? upiId;
   final double? amount;
   final bool isMe;
+  final String note;
   final Future<void> Function()? onMarkPaid;
 
   const _PayDialog({
@@ -137,6 +225,7 @@ class _PayDialog extends StatefulWidget {
     required this.upiId,
     required this.amount,
     required this.isMe,
+    required this.note,
     required this.onMarkPaid,
   });
 
@@ -146,32 +235,95 @@ class _PayDialog extends StatefulWidget {
 
 class _PayDialogState extends State<_PayDialog> {
   bool _saving = false;
+  bool _paying = false;
+  Future<List<UpiApp>>? _apps;
 
   bool get _hasUpi => widget.upiId != null && Upi.isValid(widget.upiId!);
+
+  /// Paying someone else from this phone: show the UPI app buttons.
+  bool get _showApps => !widget.isMe && _hasUpi && UpiLauncher.supported;
 
   String get _uri => Upi.payUri(
         upiId: widget.upiId!,
         name: widget.payeeName,
         amount: widget.amount,
-        note: 'TripBuddy',
+        note: widget.note.length > 50 ? widget.note.substring(0, 50) : widget.note,
       );
 
-  Future<void> _openApp() async {
-    final ok = await Upi.openApp(_uri);
-    if (!ok && mounted) {
-      showSnack(context, 'No UPI app opened. Copy the UPI ID and pay from your UPI app.', error: true);
+  @override
+  void initState() {
+    super.initState();
+    if (_showApps) _apps = UpiLauncher.apps();
+  }
+
+  /// Opens [app] (or the phone's chooser when null) to pay, then acts on its answer.
+  Future<void> _payWith(UpiApp? app) async {
+    setState(() => _paying = true);
+    final status = await UpiLauncher.pay(_uri, package: app?.package);
+    if (!mounted) return;
+    setState(() => _paying = false);
+    switch (status) {
+      case UpiPayStatus.success:
+        if (widget.onMarkPaid != null) {
+          await _markPaid(success: 'Paid! Everyone can see it now');
+        } else {
+          showSnack(context, 'Payment successful');
+        }
+      case UpiPayStatus.pending:
+        showSnack(context, 'Payment is pending. Once it goes through, tap "I paid".');
+      case UpiPayStatus.failed:
+        showSnack(context, "The payment didn't go through. Try again or pick another app.", error: true);
+      case UpiPayStatus.noApp:
+        showSnack(context, "Couldn't open a UPI app. Copy the UPI ID and pay inside your app.", error: true);
+      case UpiPayStatus.unknown:
+        // Cancelled, or the app didn't say how it went: "I paid" is right there.
+        break;
     }
   }
 
-  Future<void> _markPaid() async {
+  Future<void> _markPaid({String success = 'Payment recorded'}) async {
     final action = widget.onMarkPaid;
     if (action == null) return;
     setState(() => _saving = true);
     final navigator = Navigator.of(context);
-    final ok = await runGuarded(context, action, success: 'Payment recorded');
+    final ok = await runGuarded(context, action, success: success);
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) navigator.pop();
+  }
+
+  Widget _appButtons() {
+    return FutureBuilder<List<UpiApp>>(
+      future: _apps,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const SizedBox(height: 84, child: Center(child: CircularProgressIndicator(color: TB.blue)));
+        }
+        final apps = snap.data ?? const <UpiApp>[];
+        if (apps.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'No UPI app found on this phone. Copy the UPI ID below and pay from any UPI app.',
+                textAlign: TextAlign.center,
+                style: TB.t(12.5, color: TB.muted),
+              ),
+              const SizedBox(height: 10),
+              TbOutlineButton(label: 'Try opening a UPI app', icon: 'wallet', onPressed: () => _payWith(null)),
+            ],
+          );
+        }
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 12,
+          children: [
+            for (final app in apps) _UpiAppTile(app: app, onTap: _paying || _saving ? null : () => _payWith(app)),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -230,22 +382,39 @@ class _PayDialogState extends State<_PayDialog> {
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Center(child: Text(TB.money(amount), style: TB.h(30))),
                 ),
-              Center(child: UpiQrCode(data: _uri)),
-              const SizedBox(height: 16),
-              Text(
-                widget.isMe ? 'Friends scan this with any UPI app to pay you' : 'Scan with any UPI app to pay securely',
-                textAlign: TextAlign.center,
-                style: TB.t(12, color: TB.muted),
-              ),
-              const SizedBox(height: 18),
-              if (!widget.isMe && !kIsWeb) ...[
-                TbPrimaryButton(
-                  label: amount != null && amount > 0 ? 'Pay ${TB.money(amount)} in UPI app' : 'Open UPI app',
-                  icon: 'wallet',
-                  onPressed: _openApp,
-                ),
+              if (_showApps) ...[
+                Text('PAY WITH', textAlign: TextAlign.center, style: TB.label(10.5, color: TB.muted)),
                 const SizedBox(height: 10),
+                _appButtons(),
+                const SizedBox(height: 8),
+                Text(
+                  'Tap an app: the UPI ID and amount are filled in for you.',
+                  textAlign: TextAlign.center,
+                  style: TB.t(11.5, color: TB.faint),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Expanded(child: Divider(color: TB.border)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text('or scan from another phone', style: TB.t(11.5, color: TB.faint)),
+                    ),
+                    const Expanded(child: Divider(color: TB.border)),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Center(child: UpiQrCode(data: _uri, size: 160)),
+              ] else ...[
+                Center(child: UpiQrCode(data: _uri)),
+                const SizedBox(height: 16),
+                Text(
+                  widget.isMe ? 'Friends scan this with any UPI app to pay you' : 'Scan with any UPI app to pay securely',
+                  textAlign: TextAlign.center,
+                  style: TB.t(12, color: TB.muted),
+                ),
               ],
+              const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
@@ -271,7 +440,10 @@ class _PayDialogState extends State<_PayDialog> {
               if (widget.onMarkPaid != null) ...[
                 const SizedBox(height: 10),
                 Text(
-                  'After paying, tap "I paid" so everyone sees the balance update.',
+                  _showApps
+                      ? 'If the app doesn\'t record it by itself, tap "I paid" after paying. '
+                          'If an app blocks the payment, copy the UPI ID and pay inside that app.'
+                      : 'After paying, tap "I paid" so everyone sees the balance update.',
                   textAlign: TextAlign.center,
                   style: TB.t(11.5, color: TB.faint),
                 ),
@@ -514,6 +686,55 @@ class _UpiSetupFormState extends ConsumerState<_UpiSetupForm> {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// One UPI app button in the pay card: the app's own icon and name.
+class _UpiAppTile extends StatelessWidget {
+  final UpiApp app;
+  final VoidCallback? onTap;
+  const _UpiAppTile({required this.app, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Pay with ${app.name}',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: 76,
+          child: Opacity(
+            opacity: onTap == null ? 0.5 : 1,
+            child: Column(
+              children: [
+                Container(
+                  width: 54,
+                  height: 54,
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: TB.border, width: 1.5),
+                    boxShadow: const [BoxShadow(color: TB.cardShadow, offset: Offset(0, 3))],
+                  ),
+                  child: app.icon != null
+                      ? Image.memory(app.icon!, gaplessPlayback: true)
+                      : const Center(child: TbIcon('wallet', size: 24, color: TB.blue)),
+                ),
+                const SizedBox(height: 6),
+                // One line, shrunk to fit, so names never break mid-word.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(app.name, maxLines: 1, style: TB.t(11, weight: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

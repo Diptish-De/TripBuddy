@@ -9,6 +9,7 @@ import '../../../../core/utils/errors.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/user_avatar.dart';
+import '../../../guide/guide_screen.dart';
 import '../../../payments/upi.dart';
 import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../../trips/presentation/trip_navigation.dart';
@@ -87,14 +88,6 @@ class ProfileScreen extends ConsumerWidget {
                 trailing: user?.hasUpi == true ? null : const TbPill.sun('Add'),
                 onTap: () => showUpiSetupSheet(context),
               ),
-              const _SettingsRow(
-                color: Color(0xFFF2EDFF),
-                icon: 'wallet',
-                tone: TbTone.violet,
-                title: 'Currency',
-                subtitle: 'INR · Indian Rupee (₹)',
-                showArrow: false,
-              ),
               if (AppConfig.hasDownloadUrl)
                 _SettingsRow(
                   color: const Color(0xFFE3F7EE),
@@ -114,6 +107,17 @@ class ProfileScreen extends ConsumerWidget {
                 title: trips.length == 1 ? '1 trip' : '${trips.length} trips',
                 subtitle: trips.isEmpty ? 'Create or join one from Home' : '$upcoming active · $past past',
                 onTap: trips.isEmpty ? null : () => showTripPickerSheet(context),
+              ),
+            ]),
+            const _Label('Help'),
+            _SettingsCard(rows: [
+              _SettingsRow(
+                color: const Color(0xFFF2EDFF),
+                icon: 'help',
+                tone: TbTone.violet,
+                title: 'How to use TripBuddy',
+                subtitle: '6 quick steps, from creating a trip to settling up',
+                onTap: () => openGuide(context),
               ),
             ]),
             const _Label('Account'),

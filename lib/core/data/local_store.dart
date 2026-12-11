@@ -3,7 +3,6 @@ import '../../features/trips/domain/trip_entity.dart';
 import '../../features/itinerary/domain/itinerary_item_entity.dart';
 import '../../features/expenses/domain/expense_entity.dart';
 import '../../features/packing/domain/packing_item_entity.dart';
-import '../../features/notes/domain/note_entity.dart';
 import '../../features/voting/domain/poll_entity.dart';
 import '../../features/chat/domain/message_entity.dart';
 
@@ -20,7 +19,6 @@ class LocalStore {
   static final Map<String, List<ItineraryItemEntity>> itinerary = {};
   static final Map<String, List<ExpenseEntity>> expenses = {};
   static final Map<String, List<PackingItemEntity>> packing = {};
-  static final Map<String, List<NoteEntity>> notes = {};
   static final Map<String, List<PollEntity>> polls = {};
   static final Map<String, List<MessageEntity>> messages = {};
 
@@ -36,7 +34,6 @@ class LocalStore {
     itinerary.clear();
     expenses.clear();
     packing.clear();
-    notes.clear();
     polls.clear();
     messages.clear();
     userNames.clear();

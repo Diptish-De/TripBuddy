@@ -100,7 +100,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
       email: user.email ?? '',
       avatarUrl: metadata['avatar_url'] as String?,
       createdAt: DateTime.tryParse(user.createdAt) ?? DateTime.now(),
+      tripMoney: _tripMoneyFrom(metadata['trip_money']),
     );
+  }
+
+  static Map<String, double> _tripMoneyFrom(Object? raw) {
+    if (raw is! Map) return const {};
+    return {
+      for (final e in raw.entries)
+        if (e.value is num && (e.value as num) > 0) e.key.toString(): (e.value as num).toDouble(),
+    };
   }
 
   Future<void> _restore() async {
@@ -250,6 +259,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
       rethrow;
     }
     if (mounted) state = state.copyWith(user: current.copyWith(upiId: value ?? ''));
+  }
+
+  /// Saves (or clears, with null) how much money you are taking on [tripId].
+  /// Kept in your own account data: only you can see it, on any device.
+  /// Throws on failure.
+  Future<void> setTripMoney(String tripId, double? amount) async {
+    final current = state.user;
+    final client = _client;
+    if (current == null || client == null) throw const AppException('Please sign in first.');
+    final money = Map<String, double>.of(current.tripMoney);
+    if (amount == null || amount <= 0) {
+      money.remove(tripId);
+    } else {
+      money[tripId] = amount;
+    }
+    await client.auth.updateUser(UserAttributes(data: {'trip_money': money}));
+    final now = state.user;
+    if (mounted && now != null && now.id == current.id) {
+      state = state.copyWith(user: now.copyWith(tripMoney: money));
+    }
   }
 
   void clearMessages() {

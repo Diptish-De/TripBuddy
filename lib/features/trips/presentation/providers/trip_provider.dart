@@ -119,7 +119,6 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       createdBy: map['created_by'] as String? ?? '',
       createdAt: DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
       members: members,
-      budget: (map['budget'] as num?)?.toDouble(),
     );
   }
 
@@ -206,7 +205,6 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
     String? description,
     required DateTime startDate,
     required DateTime endDate,
-    double? budget,
   }) async {
     final uid = userId;
     if (uid == null) throw const AppException('Please sign in first.');
@@ -231,13 +229,6 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
         }
       }
       final newId = created!['id'] as String;
-      if (budget != null && budget > 0) {
-        try {
-          await _db.from('trips').update({'budget': budget}).eq('id', newId);
-        } catch (e) {
-          debugPrint('[TripsNotifier] budget not saved: $e');
-        }
-      }
       await refresh(throwOnError: true);
       return _byId(newId);
     }
@@ -253,7 +244,6 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
       inviteCode: generateInviteCode(),
       createdBy: uid,
       createdAt: DateTime.now(),
-      budget: budget,
       members: [
         TripMemberEntity(
           id: _uuid.v4(),
@@ -311,31 +301,19 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
     String? description,
     required DateTime startDate,
     required DateTime endDate,
-    double? budget,
-    bool budgetChanged = false,
   }) async {
     if (_isCloud) {
-      final List<Map<String, dynamic>> updated;
-      try {
-        updated = await _db
-            .from('trips')
-            .update({
-              'name': name,
-              'destination': destination,
-              'description': description,
-              'start_date': AppFormatters.dbDate(startDate),
-              'end_date': AppFormatters.dbDate(endDate),
-              // Only sent when edited, so older databases keep working.
-              if (budgetChanged) 'budget': (budget != null && budget > 0) ? budget : null,
-            })
-            .eq('id', tripId)
-            .select('id');
-      } on PostgrestException catch (e) {
-        if (budgetChanged && (e.code == '42703' || e.code == 'PGRST204')) {
-          throw const AppException('Budgets are not switched on for this server yet.');
-        }
-        rethrow;
-      }
+      final updated = await _db
+          .from('trips')
+          .update({
+            'name': name,
+            'destination': destination,
+            'description': description,
+            'start_date': AppFormatters.dbDate(startDate),
+            'end_date': AppFormatters.dbDate(endDate),
+          })
+          .eq('id', tripId)
+          .select('id');
       if (updated.isEmpty) throw const AppException('Only trip admins can edit the trip.');
       await refresh(throwOnError: true);
       return;
@@ -355,7 +333,6 @@ class TripsNotifier extends StateNotifier<AsyncValue<List<TripEntity>>> {
         createdBy: old.createdBy,
         createdAt: old.createdAt,
         members: old.members,
-        budget: budgetChanged ? budget : old.budget,
       );
     }
     await refresh();

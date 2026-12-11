@@ -212,16 +212,15 @@ final expensesProvider = StateNotifierProvider.autoDispose
   (ref, tripId) => ExpensesNotifier(ref, tripId),
 );
 
-final balancesProvider = Provider.autoDispose.family<List<BalanceEntry>, String>((ref, tripId) {
-  final expenses = ref.watch(expensesProvider(tripId)).valueOrNull ?? const [];
-  final names = ref.watch(tripMemberNamesProvider(tripId));
-  return BalanceCalculator.simplifyDebts(expenses, names);
-});
-
 /// Group total, your share, personal spending and balances for the signed-in user.
 final moneySummaryProvider = Provider.autoDispose.family<MoneySummary, String>((ref, tripId) {
   final expenses = ref.watch(expensesProvider(tripId)).valueOrNull ?? const [];
   final names = ref.watch(tripMemberNamesProvider(tripId));
   final me = ref.watch(currentUserIdProvider);
   return MoneySummary.of(expenses, me, names);
+});
+
+/// How much money you said you're taking on this trip (null: not set yet).
+final myTripMoneyProvider = Provider.autoDispose.family<double?, String>((ref, tripId) {
+  return ref.watch(currentUserProvider.select((u) => u?.tripMoney[tripId]));
 });

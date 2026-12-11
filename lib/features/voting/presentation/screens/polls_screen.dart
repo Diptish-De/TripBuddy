@@ -7,8 +7,6 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../../notes/domain/note_entity.dart';
-import '../../../notes/presentation/providers/notes_provider.dart';
 import '../../../trips/domain/trip_entity.dart';
 import '../../../trips/presentation/providers/trip_provider.dart';
 import '../../domain/poll_entity.dart';
@@ -18,68 +16,30 @@ const _butter = Color(0xFFFFF5CA);
 const _mint = Color(0xFFE4F7EF);
 const _mintBorder = Color(0xFF49B894);
 
-enum _Segment { polls, notes }
-
-/// Group polls and shared notes of a trip, behind a Polls / Notes switch.
-class PollsScreen extends ConsumerStatefulWidget {
-  const PollsScreen({super.key, required this.tripId, this.showNotes = false});
+/// Group polls of a trip: ask a question, everyone votes.
+class PollsScreen extends ConsumerWidget {
+  const PollsScreen({super.key, required this.tripId});
   final String tripId;
 
-  /// Open on the Notes segment instead of Polls.
-  final bool showNotes;
-
   @override
-  ConsumerState<PollsScreen> createState() => _PollsScreenState();
-}
-
-class _PollsScreenState extends ConsumerState<PollsScreen> {
-  late _Segment _segment = widget.showNotes ? _Segment.notes : _Segment.polls;
-
-  @override
-  Widget build(BuildContext context) {
-    final trip = ref.watch(tripByIdProvider(widget.tripId));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final trip = ref.watch(tripByIdProvider(tripId));
     if (trip == null) {
       final loading = ref.watch(tripsProvider.select((s) => s.isLoading && !s.hasValue));
-      return _MissingTrip(title: widget.showNotes ? 'Trip notes' : 'Group polls', loading: loading);
+      return _MissingTrip(title: 'Group polls', loading: loading);
     }
-    final polls = _segment == _Segment.polls;
 
     return Scaffold(
       backgroundColor: TB.bg,
       appBar: TbSubHeader(
-        title: polls ? 'Group polls' : 'Trip notes',
-        subtitle: polls ? 'Decide together · ${trip.name}' : 'Shared with the crew · ${trip.name}',
+        title: 'Group polls',
+        subtitle: 'Decide together · ${trip.name}',
         action: TbPrimaryIconButton(
-          tooltip: polls ? 'New poll' : 'New note',
-          onTap: () => polls ? showCreatePollSheet(context, trip) : showNoteSheet(context, trip: trip),
+          tooltip: 'New poll',
+          onTap: () => showCreatePollSheet(context, trip),
         ),
       ),
-      body: TbDotted(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-              child: TbScopeSwitch<_Segment>(
-                options: const [
-                  (_Segment.polls, 'Polls', 'vote'),
-                  (_Segment.notes, 'Notes', 'note'),
-                ],
-                selected: _segment,
-                onChanged: (s) => setState(() => _segment = s),
-              ),
-            ),
-            Expanded(
-              child: IndexedStack(
-                index: polls ? 0 : 1,
-                children: [
-                  _PollsList(trip: trip),
-                  _NotesList(trip: trip),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      body: TbDotted(child: _PollsList(trip: trip)),
     );
   }
 }
@@ -471,174 +431,6 @@ class _Radio extends StatelessWidget {
   }
 }
 
-// ───────────────────────────── Notes ─────────────────────────────
-
-class _NotesList extends ConsumerWidget {
-  final TripEntity trip;
-  const _NotesList({required this.trip});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(notesProvider(trip.id));
-    final notifier = ref.read(notesProvider(trip.id).notifier);
-    final uid = ref.watch(currentUserIdProvider);
-
-    if (!async.hasValue) {
-      if (async.hasError) {
-        return _StateView(
-          icon: 'close',
-          tone: TbTone.coral,
-          title: "Couldn't load notes",
-          body: friendlyError(async.error!),
-          action: 'Try again',
-          onAction: () => notifier.refresh(),
-        );
-      }
-      return const Center(child: CircularProgressIndicator(color: TB.blue));
-    }
-
-    final notes = async.requireValue;
-    Future<void> onRefresh() => pullRefresh(context, () => notifier.refresh(throwOnError: true));
-
-    if (notes.isEmpty) {
-      return _RefreshableEmpty(
-        onRefresh: onRefresh,
-        child: _StateView(
-          icon: 'note',
-          tone: TbTone.yellow,
-          title: 'No notes yet',
-          body: 'Hotel addresses, booking refs, Wi-Fi passwords — keep them where everyone can find them.',
-          action: 'Write a note',
-          actionIcon: 'edit',
-          onAction: () => showNoteSheet(context, trip: trip),
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      color: TB.blue,
-      onRefresh: onRefresh,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 40),
-        itemCount: notes.length,
-        itemBuilder: (context, i) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: _NoteCard(trip: trip, note: notes[i], uid: uid),
-        ),
-      ),
-    );
-  }
-}
-
-class _NoteCard extends ConsumerWidget {
-  final TripEntity trip;
-  final NoteEntity note;
-  final String uid;
-
-  const _NoteCard({required this.trip, required this.note, required this.uid});
-
-  Future<void> _onMenu(BuildContext context, WidgetRef ref, String value) async {
-    final notifier = ref.read(notesProvider(trip.id).notifier);
-    switch (value) {
-      case 'pin':
-        await runGuarded(context, () => notifier.togglePin(note.id));
-      case 'edit':
-        await showNoteSheet(context, trip: trip, existing: note);
-      case 'copy':
-        await copyToClipboard(
-          context,
-          note.content.isEmpty ? note.title : '${note.title}\n\n${note.content}',
-          label: 'Note',
-        );
-      case 'delete':
-        final ok = await confirmAction(
-          context,
-          title: 'Delete note?',
-          message: '"${note.title}" will be removed for everyone.',
-          confirmLabel: 'Delete',
-          destructive: true,
-        );
-        if (ok && context.mounted) {
-          await runGuarded(context, () => notifier.deleteNote(note.id), success: 'Note deleted');
-        }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final author = note.addedBy == uid ? 'You' : AppFormatters.firstName(note.addedByName);
-    final edited = note.updatedAt.difference(note.createdAt).inMinutes >= 1;
-    final meta =
-        '$author · ${AppFormatters.timeAgo(edited ? note.updatedAt : note.createdAt)}${edited ? ' (edited)' : ''}';
-    final content = note.content.trim();
-
-    return TbCard(
-      color: note.isPinned ? _butter : Colors.white,
-      radius: 16,
-      padding: const EdgeInsets.fromLTRB(15, 13, 4, 15),
-      onTap: () => showNoteSheet(context, trip: trip, existing: note),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TbIconBox('note', tone: note.isPinned ? TbTone.yellow : TbTone.violet, size: 36),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(note.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TB.h(16)),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (note.isPinned) const TbPill.sun('Pinned'),
-                        Text(meta, style: TB.t(11.5, color: TB.faint)),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Note options',
-                color: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                onSelected: (v) => _onMenu(context, ref, v),
-                itemBuilder: (_) => [
-                  _menuItem('pin', 'pin', note.isPinned ? 'Unpin' : 'Pin to top'),
-                  _menuItem('edit', 'edit', 'Edit'),
-                  _menuItem('copy', 'copy', 'Copy text'),
-                  _menuItem('delete', 'trash', 'Delete', danger: true),
-                ],
-                child: const SizedBox(
-                  width: 38,
-                  height: 32,
-                  child: Center(child: TbIcon('more', size: 20, color: TB.faint)),
-                ),
-              ),
-            ],
-          ),
-          if (content.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 11, 11, 0),
-              child: Text(
-                content,
-                maxLines: 8,
-                overflow: TextOverflow.ellipsis,
-                style: TB.t(13.5, color: TB.ink, height: 1.45),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 // ───────────────────────────── Create poll sheet ─────────────────────────────
 
 /// Sheet to start a new poll in [trip].
@@ -821,116 +613,6 @@ class _CreatePollFormState extends ConsumerState<_CreatePollForm> {
           ),
           const SizedBox(height: 20),
           TbPrimaryButton(label: 'Create poll', icon: 'vote', loading: _saving, onPressed: _save),
-        ],
-      ),
-    );
-  }
-}
-
-// ───────────────────────────── Note sheet ─────────────────────────────
-
-/// Sheet to write a new note, or view/edit [existing].
-Future<void> showNoteSheet(BuildContext context, {required TripEntity trip, NoteEntity? existing}) {
-  return showAppSheet(
-    context,
-    title: existing == null ? 'New note' : 'Note',
-    builder: (_) => _NoteForm(trip: trip, existing: existing),
-  );
-}
-
-class _NoteForm extends ConsumerStatefulWidget {
-  final TripEntity trip;
-  final NoteEntity? existing;
-  const _NoteForm({required this.trip, this.existing});
-
-  @override
-  ConsumerState<_NoteForm> createState() => _NoteFormState();
-}
-
-class _NoteFormState extends ConsumerState<_NoteForm> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _title = TextEditingController(text: widget.existing?.title ?? '');
-  late final TextEditingController _content = TextEditingController(text: widget.existing?.content ?? '');
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _content.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    final existing = widget.existing;
-    final title = _title.text.trim();
-    final content = _content.text.trim();
-    if (existing != null && existing.title == title && existing.content == content) {
-      Navigator.pop(context);
-      return;
-    }
-    setState(() => _saving = true);
-    final notifier = ref.read(notesProvider(widget.trip.id).notifier);
-    try {
-      if (existing == null) {
-        await notifier.addNote(title: title, content: content);
-      } else {
-        await notifier.updateNote(existing.id, title: title, content: content);
-      }
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saving = false);
-        showSnack(context, friendlyError(e), error: true);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final existing = widget.existing;
-    return Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const FieldLabel('Title'),
-          TextFormField(
-            controller: _title,
-            autofocus: existing == null,
-            textCapitalization: TextCapitalization.sentences,
-            style: TB.t(14, weight: FontWeight.w600),
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'Give it a title' : null,
-            decoration: const InputDecoration(hintText: 'e.g. Hotel details'),
-          ),
-          const SizedBox(height: 14),
-          const FieldLabel('Details'),
-          TextFormField(
-            controller: _content,
-            textCapitalization: TextCapitalization.sentences,
-            keyboardType: TextInputType.multiline,
-            minLines: 5,
-            maxLines: 14,
-            style: TB.t(14, height: 1.45),
-            decoration: const InputDecoration(
-              hintText: 'Address, check-in time, booking ID, phone numbers…',
-              alignLabelWithHint: true,
-            ),
-          ),
-          if (existing != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Added by ${existing.addedByName} · ${AppFormatters.dateWithDay(existing.createdAt)}',
-              style: TB.t(12, color: TB.faint),
-            ),
-          ],
-          const SizedBox(height: 20),
-          TbPrimaryButton(
-            label: existing == null ? 'Save note' : 'Save changes',
-            icon: 'check',
-            loading: _saving,
-            onPressed: _save,
-          ),
         ],
       ),
     );

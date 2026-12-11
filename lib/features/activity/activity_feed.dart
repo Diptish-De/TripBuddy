@@ -6,13 +6,12 @@ import '../auth/presentation/providers/auth_provider.dart';
 import '../chat/presentation/providers/chat_provider.dart';
 import '../expenses/presentation/providers/expense_provider.dart';
 import '../itinerary/presentation/providers/itinerary_provider.dart';
-import '../notes/presentation/providers/notes_provider.dart';
 import '../packing/presentation/providers/packing_provider.dart';
 import '../trips/presentation/providers/trip_provider.dart';
 import '../voting/presentation/providers/voting_provider.dart';
 
 /// What an activity row points at (and which icon it shows).
-enum ActivityKind { plan, expense, payback, poll, note, member, packing, mention }
+enum ActivityKind { plan, expense, payback, poll, member, packing, mention }
 
 /// One line in the activity feed, e.g. "**Alex** added **Boat tour** to the itinerary".
 class ActivityItem {
@@ -38,7 +37,6 @@ class ActivityItem {
         ActivityKind.plan => 'calendar',
         ActivityKind.expense || ActivityKind.payback => 'wallet',
         ActivityKind.poll => 'vote',
-        ActivityKind.note => 'note',
         ActivityKind.member => 'users',
         ActivityKind.packing => 'bag',
         ActivityKind.mention => 'message',
@@ -111,17 +109,6 @@ final activityFeedProvider = Provider.autoDispose.family<List<ActivityItem>, Str
       highlight: p.question,
       at: p.createdAt,
       kind: ActivityKind.poll,
-    ));
-  }
-
-  for (final n in ref.watch(notesProvider(tripId)).valueOrNull ?? const []) {
-    items.add(ActivityItem(
-      actorId: n.addedBy,
-      actorName: nameOf(n.addedBy),
-      before: ' added a note: ',
-      highlight: n.title,
-      at: n.createdAt,
-      kind: ActivityKind.note,
     ));
   }
 

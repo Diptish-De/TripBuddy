@@ -1,7 +1,7 @@
 # TripBuddy ✈️
 
 Plan a group trip together: a shared day-by-day plan, expense splitting with
-"who owes whom", a packing checklist, notes, polls and a group chat. Everything
+"who owes whom", a packing checklist, polls and a group chat. Everything
 syncs live between everyone in the trip.
 
 ## 📲 Download (Android)
@@ -17,6 +17,8 @@ syncs live between everyone in the trip.
 4. Open **Profile → My UPI QR** and upload a screenshot of your UPI QR, so friends
    can pay you back.
 
+New to the app? **Profile → How to use TripBuddy** walks through everything in six short steps.
+
 To update, install the new APK over the old one. Your account and trips stay.
 
 > The link starts working once the first build has been published. GitHub
@@ -26,16 +28,16 @@ To update, install the new APK over the old one. Your account and trips stay.
 ## Features
 
 - **Trips & invites**: create a trip and show its QR code. Friends scan it in the app (or type the 6-letter code). A phone camera without the app opens the download link.
-- **Money, two clear sections**:
+- **Money, two clear sections** (every expense says what it was for):
   - *Group expenses*: add a bill, tick who was part of it, and everyone sees their share.
-  - *My expenses*: personal spending that only you can see, plus your share of every group bill.
-  - My total = personal + group share. An optional group budget shows how much is left.
-- **Pay back by UPI**: everyone can add their UPI QR (upload a screenshot or type the UPI ID). Friends who owe you open your QR, or tap *Pay* to open GPay / PhonePe / Paytm with the amount filled in, then mark it paid.
+  - *My expenses*: set how much money you are taking, and "money left" counts down as you add things only you paid for and your share of every group bill. Only you see this.
+- **Pay back by UPI**: everyone can add their UPI QR (upload a screenshot or type the UPI ID). Tap *Pay* and pick GPay, PhonePe, Paytm or any other UPI app on the phone: it opens with the UPI ID and amount filled in. When the app reports success the payment is recorded by itself; otherwise tap *I paid*.
 - **Plan**: day-by-day itinerary with times, places that open in Google Maps, and categories.
 - **Packing**: shared checklist with "who brings what" and progress.
-- **Notes & Polls**: pinned notes (hotel details, booking refs) and polls.
+- **Polls**: decide things together.
 - **Chat**: group chat for the trip.
 - **Activity**: what everyone added, with a red dot for new things.
+- **Guide**: a short "How to use TripBuddy" page in Profile.
 - Light theme from the Figma design, pull-to-refresh, and a friendly message for every error.
 
 ---

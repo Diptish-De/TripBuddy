@@ -11,8 +11,8 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/illustrations.dart';
 import '../../../../core/widgets/user_avatar.dart';
-import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../expenses/presentation/providers/expense_provider.dart';
+import '../../../expenses/presentation/widgets/expense_sheets.dart';
 import '../../../itinerary/domain/itinerary_item_entity.dart';
 import '../../../itinerary/presentation/providers/itinerary_provider.dart';
 import '../../../itinerary/presentation/widgets/activity_sheet.dart';
@@ -23,7 +23,7 @@ import '../trip_navigation.dart';
 import '../widgets/trip_sheets.dart';
 import '../widgets/trip_visuals.dart';
 
-/// "Trips" tab: the current trip's overview (cover, budget, tools, today).
+/// "Trips" tab: the current trip's overview (cover, money, tools, today).
 class TripTab extends ConsumerWidget {
   const TripTab({super.key});
 
@@ -134,7 +134,7 @@ class _TripOverview extends ConsumerWidget {
                       ),
                       const SizedBox(height: 16),
                     ],
-                    _BudgetCard(trip: trip, onTap: () => open(TripSection.expenses)),
+                    _MoneyCard(trip: trip, onTap: () => open(TripSection.expenses)),
                     const SizedBox(height: 24),
                     Text('Plan together', style: TB.h(19)),
                     const SizedBox(height: 12),
@@ -270,21 +270,19 @@ class _StickerRound extends StatelessWidget {
   }
 }
 
-// ───────────────────────────── Budget ─────────────────────────────
+// ───────────────────────────── Money ─────────────────────────────
 
-class _BudgetCard extends ConsumerWidget {
+/// Group spend so far, plus how much of your own trip money is left.
+class _MoneyCard extends ConsumerWidget {
   final TripEntity trip;
   final VoidCallback onTap;
-  const _BudgetCard({required this.trip, required this.onTap});
+  const _MoneyCard({required this.trip, required this.onTap});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final money = ref.watch(moneySummaryProvider(trip.id));
-    final spent = money.groupTotal;
-    final budget = trip.budget;
-    final hasBudget = trip.hasBudget;
-    final left = hasBudget ? budget! - spent : 0.0;
-    final usedFraction = hasBudget ? (spent / budget!).clamp(0.0, 1.0) : 0.0;
+    final brought = ref.watch(myTripMoneyProvider(trip.id));
+    final left = brought == null ? null : brought - money.myTotal;
     const sub = Color(0xFFDCD5FF);
 
     return GestureDetector(
@@ -306,14 +304,14 @@ class _BudgetCard extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(hasBudget ? 'TRIP BUDGET' : 'GROUP SPEND', style: TB.label(10.5, color: sub)),
+                      Text('GROUP SPEND', style: TB.label(10.5, color: sub)),
                       const SizedBox(height: 5),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text.rich(
                           TextSpan(children: [
-                            TextSpan(text: TB.money(spent), style: TB.h(23, color: Colors.white)),
+                            TextSpan(text: TB.money(money.groupTotal), style: TB.h(23, color: Colors.white)),
                             TextSpan(text: '  spent', style: TB.t(12.5, color: sub)),
                           ]),
                         ),
@@ -322,7 +320,7 @@ class _BudgetCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                if (hasBudget)
+                if (left != null)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -331,41 +329,27 @@ class _BudgetCard extends ConsumerWidget {
                         style: TB.t(14, color: Colors.white, weight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        left >= 0 ? '${((1 - usedFraction) * 100).round()}% remaining' : 'Over budget',
-                        style: TB.t(11, color: sub),
-                      ),
+                      Text('of my ${TB.money(brought!)}', style: TB.t(11, color: sub)),
                     ],
                   )
-                else if (trip.isAdmin(ref.watch(currentUserIdProvider)))
+                else
                   GestureDetector(
-                    onTap: () => showTripFormSheet(context, existing: trip),
+                    onTap: () => showTripMoneySheet(context, trip),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                       decoration: BoxDecoration(
                         color: const Color(0x26FFFFFF),
                         borderRadius: BorderRadius.circular(100),
                       ),
-                      child: Text('Set budget', style: TB.t(12, color: Colors.white, weight: FontWeight.w700)),
+                      child: Text('Set my money', style: TB.t(12, color: Colors.white, weight: FontWeight.w700)),
                     ),
-                  )
-                else
-                  Text(
-                    AppFormatters.plural(money.groupCount, 'expense'),
-                    style: TB.t(12, color: sub),
                   ),
               ],
             ),
             const SizedBox(height: 14),
-            TbProgress(
-              value: hasBudget ? usedFraction : _tripProgress(trip),
-              color: TB.sun,
-              background: const Color(0x26FFFFFF),
-            ),
-            if (!hasBudget) ...[
-              const SizedBox(height: 7),
-              Text(_progressLabel(trip), style: TB.t(11, color: sub)),
-            ],
+            TbProgress(value: _tripProgress(trip), color: TB.sun, background: const Color(0x26FFFFFF)),
+            const SizedBox(height: 7),
+            Text(_progressLabel(trip), style: TB.t(11, color: sub)),
           ],
         ),
       ),
@@ -396,7 +380,6 @@ class _ToolGrid extends StatelessWidget {
     (TripSection.packing, 'Packing', 'bag', TbTone.green, Color(0xFFDEF8EB)),
     (TripSection.polls, 'Polls', 'vote', TbTone.amber, Color(0xFFFFF0C7)),
     (TripSection.chat, 'Group chat', 'message', TbTone.violet, Color(0xFFF6E4FF)),
-    (TripSection.notes, 'Notes', 'note', TbTone.coral, Color(0xFFFFE8E2)),
     (TripSection.invite, 'Invite by QR', 'qr', TbTone.sky, Color(0xFFE3F6FF)),
   ];
 
@@ -409,8 +392,11 @@ class _ToolGrid extends StatelessWidget {
         child: Row(
           children: [
             Expanded(child: _ToolTile(tool: _tools[i], onOpen: onOpen)),
-            const SizedBox(width: 10),
-            Expanded(child: i + 1 < _tools.length ? _ToolTile(tool: _tools[i + 1], onOpen: onOpen) : const SizedBox()),
+            // An odd last tile (Invite) gets the whole row.
+            if (i + 1 < _tools.length) ...[
+              const SizedBox(width: 10),
+              Expanded(child: _ToolTile(tool: _tools[i + 1], onOpen: onOpen)),
+            ],
           ],
         ),
       ));

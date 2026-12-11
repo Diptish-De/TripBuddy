@@ -9,6 +9,9 @@ class UserEntity {
   /// Null or empty when they haven't added one.
   final String? upiId;
 
+  /// Money this person is taking on each trip (trip id → ₹). Private to them.
+  final Map<String, double> tripMoney;
+
   const UserEntity({
     required this.id,
     required this.displayName,
@@ -16,6 +19,7 @@ class UserEntity {
     this.avatarUrl,
     required this.createdAt,
     this.upiId,
+    this.tripMoney = const {},
   });
 
   bool get hasUpi => upiId != null && upiId!.trim().isNotEmpty;
@@ -31,6 +35,7 @@ class UserEntity {
     String? email,
     String? avatarUrl,
     String? upiId,
+    Map<String, double>? tripMoney,
   }) {
     return UserEntity(
       id: id,
@@ -39,6 +44,7 @@ class UserEntity {
       avatarUrl: avatarUrl ?? this.avatarUrl,
       createdAt: createdAt,
       upiId: upiId ?? this.upiId,
+      tripMoney: tripMoney ?? this.tripMoney,
     );
   }
 }
