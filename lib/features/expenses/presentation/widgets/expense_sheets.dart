@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/design/tb.dart';
 import '../../../../core/utils/errors.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ui.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -37,24 +37,12 @@ String expenseEmoji(String category) => switch (category) {
       _ => '🧾',
     };
 
-/// Digits with up to two decimals.
-class _AmountFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final text = newValue.text;
-    if (text.isEmpty) return newValue;
-    return RegExp(r'^\d{0,8}(\.\d{0,2})?$').hasMatch(text) ? newValue : oldValue;
-  }
-}
-
-double _parseAmount(String text) => double.tryParse(text.trim()) ?? 0;
-
 Widget _amountField(TextEditingController controller, {bool autofocus = false, ValueChanged<String>? onChanged}) {
   return TextField(
     controller: controller,
     autofocus: autofocus,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    inputFormatters: [_AmountFormatter()],
+    inputFormatters: [AmountInputFormatter()],
     onChanged: onChanged,
     style: TB.h(22),
     decoration: InputDecoration(
@@ -128,7 +116,7 @@ class _AddGroupExpenseState extends ConsumerState<_AddGroupExpense> {
 
   Future<void> _save() async {
     final title = _title.text.trim();
-    final amount = _parseAmount(_amount.text);
+    final amount = parseAmount(_amount.text);
     if (title.isEmpty) return setState(() => _error = 'What was it for?');
     if (amount <= 0) return setState(() => _error = 'Enter the total amount');
     if (_included.isEmpty) return setState(() => _error = 'Pick at least one person who had this');
@@ -163,7 +151,7 @@ class _AddGroupExpenseState extends ConsumerState<_AddGroupExpense> {
   Widget build(BuildContext context) {
     final me = ref.watch(currentUserIdProvider);
     final members = widget.trip.members;
-    final amount = _parseAmount(_amount.text);
+    final amount = parseAmount(_amount.text);
     final count = _included.length;
     final shares = count == 0 ? const <double>[] : BalanceCalculator.splitEqually(amount, count);
     final each = shares.isEmpty ? 0.0 : shares.first;
@@ -456,7 +444,7 @@ class _TripMoneyFormState extends ConsumerState<_TripMoneyForm> {
   }
 
   Future<void> _save({bool remove = false}) async {
-    final amount = remove ? null : _parseAmount(_amount.text);
+    final amount = remove ? null : parseAmount(_amount.text);
     if (!remove && (amount == null || amount <= 0)) return setState(() => _error = 'Enter how much you are taking');
     setState(() {
       _saving = true;
@@ -531,7 +519,7 @@ class _AddPersonalExpenseState extends ConsumerState<_AddPersonalExpense> {
 
   Future<void> _save() async {
     final title = _title.text.trim();
-    final amount = _parseAmount(_amount.text);
+    final amount = parseAmount(_amount.text);
     if (title.isEmpty) return setState(() => _error = 'What was it for?');
     if (amount <= 0) return setState(() => _error = 'Enter the amount');
     setState(() {
@@ -789,13 +777,14 @@ class _SettleUp extends ConsumerWidget {
 
 enum _DebtMode { iPay, theyPayMe, others }
 
-Future<void> _recordPayback(WidgetRef ref, TripEntity trip, BalanceEntry d) {
+/// Records [d] as paid back: the whole debt, or just [amount] when given.
+Future<void> _recordPayback(WidgetRef ref, TripEntity trip, BalanceEntry d, {double? amount}) {
   return ref.read(expensesProvider(trip.id).notifier).settleDebt(
         fromUserId: d.fromUserId,
         fromUserName: d.fromUserName,
         toUserId: d.toUserId,
         toUserName: d.toUserName,
-        amount: d.amount,
+        amount: amount ?? d.amount,
       );
 }
 
@@ -856,7 +845,7 @@ class _DebtRow extends ConsumerWidget {
                     upiId: member?.user?.upiId,
                     amount: debt.amount,
                     note: 'TripBuddy · ${trip.name}',
-                    onMarkPaid: () => _recordPayback(ref, trip, debt),
+                    onMarkPaid: (amount) => _recordPayback(ref, trip, debt, amount: amount),
                   );
                 },
               )

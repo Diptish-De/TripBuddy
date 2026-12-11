@@ -697,15 +697,15 @@ class _FriendStrip extends ConsumerWidget {
                   amount: owe > 0 ? owe : null,
                   isMe: isMe,
                   note: 'TripBuddy · ${trip.name}',
-                  onMarkPaid: owe > 0
-                      ? () => ref.read(expensesProvider(trip.id).notifier).settleDebt(
+                  onMarkPaid: isMe
+                      ? null
+                      : (amount) => ref.read(expensesProvider(trip.id).notifier).settleDebt(
                             fromUserId: myId,
                             fromUserName: me?.displayName ?? 'You',
                             toUserId: m.userId,
                             toUserName: m.displayName,
-                            amount: owe,
-                          )
-                      : null,
+                            amount: amount,
+                          ),
                 );
               },
               child: Container(

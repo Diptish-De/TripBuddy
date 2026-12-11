@@ -54,10 +54,25 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="geo"/>
         </intent>
-        <!-- Pay friends back: open GPay / PhonePe / Paytm / BHIM with a upi:// link. -->
+        <!-- Pay friends back: list and open the UPI apps (GPay, PhonePe, Paytm,
+             BHIM, ...). Most of them only register "upi://pay", which a bare
+             "upi" scheme query doesn't make visible, so both are needed. -->
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="upi"/>
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="upi" android:host="pay"/>
+        </intent>
+        <package android:name="com.google.android.apps.nbu.paisa.user"/>
+        <package android:name="com.phonepe.app"/>
+        <package android:name="net.one97.paytm"/>
+        <package android:name="in.org.npci.upiapp"/>
+        <package android:name="in.amazon.mShop.android.shopping"/>
+        <package android:name="com.dreamplug.androidapp"/>
+        <package android:name="com.mobikwik_new"/>
+        <package android:name="com.fampay.in"/>
+        <package android:name="com.whatsapp"/>
     </queries>
 </manifest>

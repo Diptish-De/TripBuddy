@@ -1,4 +1,24 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+
+/// Money typed into a box: digits with up to two decimals.
+class AmountInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = newValue.text;
+    if (text.isEmpty) return newValue;
+    return RegExp(r'^\d{0,8}(\.\d{0,2})?$').hasMatch(text) ? newValue : oldValue;
+  }
+}
+
+/// The amount in a money box, 0 when it is empty.
+double parseAmount(String text) => double.tryParse(text.trim()) ?? 0;
+
+/// An amount as it should sit in a money box: "1250" or "1250.5".
+String amountText(double amount) {
+  final fixed = amount.toStringAsFixed(2);
+  return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+}
 
 class AppFormatters {
   AppFormatters._();

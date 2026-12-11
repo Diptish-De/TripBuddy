@@ -102,7 +102,8 @@ class GuideScreen extends StatelessWidget {
     ]),
     _Step('check', TbTone.violet, 'Settle up with UPI', [
       'Expenses → Settle up shows who pays whom, in the fewest payments.',
-      'Tap Pay and pick GPay, PhonePe, Paytm or another UPI app. The amount is already filled in.',
+      'Tap Pay. The amount you owe is filled in: change it if you are paying less or more.',
+      'Then pick GPay, PhonePe, Paytm, or Other app to see every UPI app on your phone.',
       'After paying, tap I paid so everyone sees it. Got paid in cash? Tap Got it.',
     ]),
     _Step('calendar', TbTone.sky, 'Plan together', [
